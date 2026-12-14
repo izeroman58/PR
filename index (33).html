@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>สตูดิโอข่าว</title>
+<meta name="theme-color" content="#1b1d21">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Sarabun:wght@400;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#"><img src="icons/icon-192.png" alt=""><span>สตูดิโอข่าว</span></a>
+  <span class="badge" id="modeBadge" hidden></span>
+  <nav id="homeTabs" class="tabs" hidden>
+    <button data-v="news">ข่าว</button><button data-v="tpl">เทมเพลตและกฎ</button><button data-v="set">ตั้งค่า</button>
+  </nav>
+  <div class="user" id="userBox"></div>
+</header>
+
+<main>
+  <section class="view" id="vLoading"><p class="muted center">กำลังโหลด…</p></section>
+
+  <section class="view login" id="vLogin" hidden>
+    <div class="lcard">
+      <img src="icons/icon-192.png" alt="" width="72" height="72">
+      <h1>สตูดิโอข่าว</h1>
+      <p>เขียนข่าว จัดหน้า และทำภาพปกในที่เดียว<br>เข้าสู่ระบบด้วยอีเมล <b>@rmuti.ac.th</b></p>
+      <div id="gbtn"></div>
+      <p class="err" id="loginMsg"></p>
+      <p class="muted small">ยังไม่มีบัญชี Google ของอีเมลมหาวิทยาลัย? สร้างได้ที่ accounts.google.com → สร้างบัญชี → “ใช้อีเมลที่มีอยู่”</p>
+      <p class="small"><a href="privacy.html">นโยบายความเป็นส่วนตัว</a></p>
+    </div>
+  </section>
+
+  <section class="view home" id="vNews" hidden>
+    <div class="hhead">
+      <div><h1>ข่าวทั้งหมด</h1><p class="muted">แตะข่าวเพื่อแก้ไข หรือสร้างข่าวใหม่</p></div>
+      <button class="btn primary" id="btnNew">+ สร้างข่าวใหม่</button>
+    </div>
+    <div class="filters">
+      <input class="inp" id="newsSearch" type="search" placeholder="ค้นหาชื่อข่าว">
+      <select class="inp" id="newsFilter"><option value="">ทุกสถานะ</option><option>ร่าง</option><option>รอตรวจ</option><option>อนุมัติ</option><option>เผยแพร่แล้ว</option></select>
+    </div>
+    <div class="nlist" id="newsList"></div>
+  </section>
+
+  <section class="view home" id="vTpl" hidden><div id="tplView"></div></section>
+  <section class="view home" id="vSet" hidden><div id="setView"></div></section>
+
+  <section class="view ws" id="vEdit" hidden>
+    <div class="wsbar">
+      <button class="btn icon" id="btnBack" aria-label="กลับ">‹</button>
+      <input id="newsTitle" class="ttl" aria-label="ชื่อข่าว">
+      <select id="newsStatus" class="inp sm" aria-label="สถานะ"></select>
+      <span id="saveState" class="muted small"></span>
+      <div class="seg" id="designSeg"></div>
+    </div>
+    <div class="wsbody">
+      <nav class="rail" id="rail"></nav>
+      <aside class="panel" id="panel"></aside>
+      <div class="stagewrap">
+        <div class="tools">
+          <button class="btn sm" id="tUndo" title="ย้อนกลับ (Ctrl+Z)">↶</button>
+          <button class="btn sm" id="tRedo" title="ทำซ้ำ (Ctrl+Y)">↷</button>
+          <span class="sep"></span>
+          <button class="btn sm" id="tZout" title="ย่อ">−</button>
+          <button class="btn sm" id="tFit" title="พอดีจอ">พอดีจอ</button>
+          <button class="btn sm" id="tZin" title="ขยาย">+</button>
+          <span class="sep"></span>
+          <button class="btn sm" id="tText">+ ข้อความ</button>
+          <button class="btn sm" id="tImg">+ ช่องรูป</button>
+          <button class="btn sm" id="tShape">+ รูปทรง</button>
+        </div>
+        <div class="stage" id="stage"></div>
+      </div>
+      <aside class="props" id="props"></aside>
+    </div>
+  </section>
+</main>
+<div id="toasts" aria-live="polite"></div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="js/vendor/modern-screenshot.js"></script>
+<script src="js/vendor/jspdf.umd.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
