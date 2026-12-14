@@ -19,6 +19,7 @@ p { margin: 0 0 .6em; }
 a { color: inherit; }
 .muted { color: var(--mut); } .small { font-size: 13px; } .center { text-align: center; padding: 40px; }
 .err { color: var(--err); min-height: 1.5em; }
+.note { color: #8a6100; background: #fff4d6; border-radius: 10px; padding: 10px 12px; min-height: 1.5em; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 
 /* ปุ่มและช่องกรอก */
