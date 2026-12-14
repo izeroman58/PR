@@ -35,18 +35,20 @@ function parseJwt(t) {
   const p = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
   return JSON.parse(decodeURIComponent(atob(p).split('').map(c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join('')));
 }
-setAuth(() => tokenData()?.t, () => showLogin('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง'));
+setAuth(() => tokenData()?.t, (msg, code) => showLogin(msg || 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', code));
 
-function showLogin(msg = '') {
+function showLogin(msg = '', code = '') {
   sessionStorage.removeItem('idt');
   show('vLogin');
   $('#loginMsg').textContent = msg;
+  $('#loginMsg').className = code === 'pending' ? 'note' : 'err';
   const wait = () => {
     if (!window.google?.accounts?.id) return setTimeout(wait, 200);
     if (!CONFIG.GOOGLE_CLIENT_ID) { $('#loginMsg').textContent = 'ยังไม่ได้ใส่ GOOGLE_CLIENT_ID ใน js/config.js'; return; }
     google.accounts.id.initialize({ client_id: CONFIG.GOOGLE_CLIENT_ID, callback: onCred, auto_select: true });
     google.accounts.id.renderButton($('#gbtn'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', locale: 'th' });
-    google.accounts.id.prompt();
+    // มีข้อความแจ้ง (เช่น รออนุมัติ) ไม่ต้องเข้าสู่ระบบอัตโนมัติซ้ำ
+    if (msg) google.accounts.id.disableAutoSelect(); else google.accounts.id.prompt();
   };
   wait();
 }
@@ -69,7 +71,7 @@ async function start() {
   try {
     const b = await api.bootstrap();
     S.me = b.me; S.settings = b.settings || {}; S.custom = b.templates || []; S.rules = b.rules || []; S.favs = b.favorites || []; S.fonts = b.fonts || [];
-  } catch (e) { if (!DEMO) return showLogin(e.message); toast(e.message, 'err'); return; }
+  } catch (e) { if (!DEMO) return showLogin(e.message, e.code); toast(e.message, 'err'); return; }
   $('#userBox').innerHTML = `<span>${esc(S.me.name || S.me.email)}</span><small>${esc(roleName(S.me.role))}</small>` + (DEMO ? '' : '<button class="btn sm" id="btnOut">ออก</button>');
   $('#btnOut') && ($('#btnOut').onclick = () => { sessionStorage.removeItem('idt'); google.accounts.id.disableAutoSelect(); showLogin(); });
   S.fonts.forEach(async f => { try { const d = await api.getFont(f.id); if (d) registerCustomFont(f, d); } catch (e) { /* ignore */ } });
@@ -445,7 +447,7 @@ function panelExport(box) {
   box.innerHTML = `<h3>ส่งออก</h3>
   <div class="form">
     <label>หน้าที่ส่งออก<select id="exWhich">${S.news.designs.map((d, i) => `<option value="${i}" ${i === S.di ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}<option value="all">ทุกหน้า</option></select></label>
-    <label>ชนิดไฟล์<select id="exFmt"><option value="png">PNG (คมชัด)</option><option value="jpg">JPEG (ไฟล์เล็ก เหมาะกับ Facebook)</option><option value="pdf">PDF (สำหรับพิมพ์)</option></select></label>
+    <label>ชนิดไฟล์<select id="exFmt"><option value="jpg" selected>JPEG (.jpg) — โพสต์ Facebook / เว็บไซต์</option><option value="png">PNG (.png) — คมชัดสูงสุด ไฟล์ใหญ่</option><option value="pdf">PDF (สำหรับพิมพ์)</option></select></label>
     <label>ความละเอียด<select id="exQ"><option value="std">มาตรฐาน (โพสต์ออนไลน์)</option><option value="hi">สูง (พิมพ์ A4 300 dpi)</option></select></label>
     ${DEMO ? '' : '<label class="ck"><input type="checkbox" id="exDrive" checked> บันทึกสำเนาลง Google Drive</label>'}
   </div>
@@ -658,7 +660,7 @@ function showTemplates() {
   const box = $('#tplView');
   box.innerHTML = `
   <div class="sec"><div class="sech"><h2>เทมเพลต</h2><p class="muted">ติดดาวเทมเพลตที่ใช้บ่อย ตั้งค่าเริ่มต้น สร้างเทมเพลตใหม่จากภาพพื้นหลัง หรือจากหน้า “จัดหน้า” → “บันทึกหน้านี้เป็นเทมเพลตใหม่”</p>
-    ${canEditAll() ? '<label class="upl sm"><input type="file" id="tplBgIn" accept="image/png,image/jpeg,image/webp"><span>+ สร้างเทมเพลตจากภาพพื้นหลัง</span></label><p class="muted small">ภาพปก: ใช้ PNG/WebP ที่ส่วนบนโปร่งใส รูปข่าวจะอยู่ใต้กรอบ · หน้าข่าว: ใช้ภาพพื้นหลังแนวตั้ง เช่น A4 หรือ 2:3</p>' : ''}</div><div class="tgrid big" id="tplAll"></div></div>
+    ${canEditAll() ? '<label class="upl sm"><input type="file" id="tplBgIn" accept="image/png,image/jpeg"><span>+ สร้างเทมเพลตจากภาพพื้นหลัง</span></label><p class="muted small">ภาพปก: ใช้ PNG ที่ส่วนบนโปร่งใส รูปข่าวจะอยู่ใต้กรอบ · หน้าข่าว: ใช้ภาพพื้นหลังแนวตั้ง เช่น A4 หรือ 2:3</p>' : ''}</div><div class="tgrid big" id="tplAll"></div></div>
   <div class="sec"><div class="sech"><h2>กฎเลือกเทมเพลตตามช่วงเวลา</h2><p class="muted">เมื่อสร้างข่าวใหม่ ระบบเลือกเทมเพลตจากวันที่ของข่าว ลำดับ: กฎครั้งเดียว → กฎทุกปี → ค่าเริ่มต้น</p></div>
     <div class="scroll"><table class="rules"><thead><tr><th>ชื่อกฎ</th><th>ช่วงเวลา</th><th>เทมเพลต</th><th></th></tr></thead><tbody id="ruleRows"></tbody></table></div>
     ${canEditAll() ? `<div class="ruleform">
@@ -734,7 +736,7 @@ async function hasAlpha(dataUrl) {
 // สร้างเทมเพลตจากภาพพื้นหลังที่อัปโหลด
 async function templateFromImage(file) {
   try {
-    const isPng = /png|webp/.test(file.type);
+    const isPng = file.type === 'image/png';
     const dataUrl = isPng ? await pngResize(file, 2400) : (await compressImage(file, 2400, 0.9)).dataUrl;
     const info = await hasAlpha(dataUrl);
     const land = info.w > info.h;
@@ -802,7 +804,7 @@ function showSettings() {
     ${[['org1', 'ชื่อหน่วยงาน'], ['org2', 'บรรทัดที่ 2 (วิทยาเขต/คณะ)'], ['slogan', 'คำขวัญ / วิสัยทัศน์'], ['footer', 'ข้อมูลติดต่อท้ายภาพ'], ['credit', 'เครดิตเริ่มต้น']].map(([k, l]) => `<label>${l}<input class="inp" data-s="${k}" value="${esc(st[k] || '')}" ${adm ? '' : 'disabled'}></label>`).join('')}
     <label class="ck"><input type="checkbox" id="sTd" ${st.thaiDigits ? 'checked' : ''} ${adm ? '' : 'disabled'}> ใช้เลขไทยในวันที่ (๑๐ ธันวาคม พ.ศ. ๒๕๖๙)</label>
   </div>
-  <div class="logo-row"><div class="logo-prev" id="logoPrev"></div>${adm ? '<label class="upl sm"><input type="file" id="logoIn" accept="image/png,image/jpeg,image/webp"><span>อัปโหลดโลโก้ (PNG พื้นใส)</span></label>' : ''}</div>
+  <div class="logo-row"><div class="logo-prev" id="logoPrev"></div>${adm ? '<label class="upl sm"><input type="file" id="logoIn" accept="image/png,image/jpeg"><span>อัปโหลดโลโก้ (PNG พื้นใส)</span></label>' : ''}</div>
   ${adm ? '<button class="btn primary" id="sSave">บันทึก</button>' : ''}</div>
   <div class="sec"><div class="sech"><h2>ฟอนต์ที่อัปโหลด</h2><p class="muted">TTF, OTF หรือ WOFF2 ที่มีตัวอักษรไทย ใช้เฉพาะฟอนต์ที่หน่วยงานมีสิทธิ์ใช้ เช่น ฟอนต์แห่งชาติ 13 ฟอนต์</p></div>
     <ul class="fontlist">${S.fonts.map(f => `<li><span style="font-family:'${esc(f.family)}'">${esc(f.family)} — ข่าวประชาสัมพันธ์ ๒๕๖๙</span><small class="muted">${f.loop ? 'มีหัว' : 'ไม่มีหัว'}</small></li>`).join('') || '<li class="muted">ยังไม่มี</li>'}</ul>
@@ -811,8 +813,12 @@ function showSettings() {
   </div>
   <div class="sec"><div class="sech"><h2>บัญชี</h2></div>
     <p>${esc(S.me.email)} · ${esc(roleName(S.me.role))}</p>
-    <p class="muted small">${DEMO ? 'โหมดเดโม: ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น ตั้งค่า Apps Script ตาม README เพื่อใช้งานจริง' : 'ผู้ดูแลเปลี่ยนบทบาทผู้ใช้ได้ในแท็บ users ของ Google Sheets'}</p>
-  </div>`;
+    <p class="muted small">${DEMO ? 'โหมดเดโม: ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น ตั้งค่า Apps Script ตาม README เพื่อใช้งานจริง' : 'เข้าสู่ระบบด้วยบัญชี Google'}</p>
+  </div>
+  ${adm ? `<div class="sec"><div class="sech"><h2>ผู้ใช้งาน</h2><p class="muted">คนใหม่เข้าสู่ระบบด้วย Gmail แล้วจะขึ้นสถานะ “รออนุมัติ” เลือกบทบาทเพื่ออนุญาต หรือเพิ่มอีเมลล่วงหน้าได้</p></div>
+    <div class="ruleform"><input class="inp" id="uEmail" type="email" placeholder="อีเมล เช่น name@gmail.com"><select class="inp" id="uRole">${USER_ROLES.filter(r => r[0] !== 'pending').map(([k, l]) => `<option value="${k}" ${k === 'reporter' ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn primary" id="uAdd">เพิ่มผู้ใช้</button></div>
+    <div class="scroll"><table class="rules"><thead><tr><th>อีเมล</th><th>ชื่อ</th><th>บทบาท</th><th></th></tr></thead><tbody id="userRows"><tr><td colspan="4" class="muted">กำลังโหลด…</td></tr></tbody></table></div></div>` : ''}`;
+  if (adm) drawUsers();
   drawLogo();
   box.querySelectorAll('[data-s]').forEach(i => i.oninput = () => { S.settings[i.dataset.s] = i.value; });
   const td = $('#sTd'); if (td) td.onchange = () => { S.settings.thaiDigits = td.checked; };
@@ -839,6 +845,30 @@ function showSettings() {
     } catch (e) { toast(e.message, 'err'); }
   };
 }
+const USER_ROLES = [['pending', 'รออนุมัติ'], ['reporter', 'ผู้ส่งข่าว'], ['editor', 'บรรณาธิการ'], ['admin', 'ผู้ดูแลระบบ'], ['blocked', 'ระงับ']];
+async function drawUsers() {
+  const tb = $('#userRows'); if (!tb) return;
+  let L;
+  try { L = await api.listUsers(); } catch (e) { tb.innerHTML = `<tr><td colspan="4" class="err">${esc(e.message)}</td></tr>`; return; }
+  L.sort((a, b) => (a.role !== 'pending') - (b.role !== 'pending') || a.email.localeCompare(b.email));
+  tb.innerHTML = L.map(u => `<tr class="${u.role === 'pending' ? 'hit' : ''}"><td>${esc(u.email)}</td><td>${esc(u.name || '')}</td>
+    <td>${u.fixed ? 'ผู้ดูแลหลัก' : `<select class="inp sm" data-u="${esc(u.email)}">${USER_ROLES.map(([k, l]) => `<option value="${k}" ${k === u.role || (k === 'pending' && !USER_ROLES.some(r => r[0] === u.role)) ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</td>
+    <td>${u.fixed ? '' : `<button class="btn sm danger" data-rm="${esc(u.email)}">ลบ</button>`}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ยังไม่มีผู้ใช้</td></tr>';
+  tb.querySelectorAll('[data-u]').forEach(sel => sel.onchange = async () => {
+    try { await api.setUserRole({ email: sel.dataset.u, role: sel.value }); toast('เปลี่ยนบทบาทแล้ว'); drawUsers(); } catch (e) { toast(e.message, 'err'); }
+  });
+  tb.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+    if (!await confirmBox(`ลบผู้ใช้ ${b.dataset.rm}? (ข่าวที่เขียนไว้ยังอยู่)`, 'ลบ')) return;
+    try { await api.removeUser(b.dataset.rm); drawUsers(); } catch (e) { toast(e.message, 'err'); }
+  });
+  const add = $('#uAdd');
+  if (add) add.onclick = async () => {
+    const email = $('#uEmail').value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('อีเมลไม่ถูกต้อง', 'err');
+    try { await api.setUserRole({ email, role: $('#uRole').value }); $('#uEmail').value = ''; toast('เพิ่มผู้ใช้แล้ว'); drawUsers(); } catch (e) { toast(e.message, 'err'); }
+  };
+}
+
 async function drawLogo() {
   const p = $('#logoPrev'); if (!p) return;
   const d = S.settings.logoId ? await api.getImage(S.settings.logoId).catch(() => null) : null;

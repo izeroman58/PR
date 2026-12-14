@@ -7,8 +7,5 @@ export const CONFIG = {
   // OAuth Client ID จาก Google Cloud (ลงท้ายด้วย .apps.googleusercontent.com) จากขั้นที่ 2
   GOOGLE_CLIENT_ID: '764001182018-875deomenrqpm5mp9h0mrshrof1k40c5.apps.googleusercontent.com',
 
-  // โดเมนอีเมลที่อนุญาต (ต้องตรงกับ ALLOWED_DOMAIN ใน Apps Script)
-  ALLOWED_DOMAIN: 'rmuti.ac.th',
-
   APP_NAME: 'สตูดิโอข่าว'
 };

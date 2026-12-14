@@ -48,7 +48,7 @@ export class ApiError extends Error {}
 
 async function call(action, payload = {}) {
   const token = tokenGetter();
-  if (!token) { onAuthFail(); throw new ApiError('กรุณาเข้าสู่ระบบ'); }
+  if (!token) { onAuthFail(''); throw new ApiError('กรุณาเข้าสู่ระบบ'); }
   let res;
   try {
     res = await fetch(CONFIG.API_URL, { method: 'POST', body: JSON.stringify({ action, token, ...payload }) });
@@ -58,8 +58,8 @@ async function call(action, payload = {}) {
   let j;
   try { j = await res.json(); } catch (e) { throw new ApiError('Apps Script ตอบกลับผิดรูปแบบ ตรวจสอบการ Deploy'); }
   if (j.error) {
-    if (j.code === 'auth') onAuthFail();
-    throw new ApiError(j.error);
+    if (['auth', 'pending', 'denied'].includes(j.code)) onAuthFail(j.error, j.code);
+    const err = new ApiError(j.error); err.code = j.code || ''; throw err;
   }
   return j.data;
 }
@@ -68,7 +68,7 @@ async function call(action, payload = {}) {
 const DEFAULT_SETTINGS = {
   org1: 'ชื่อหน่วยงาน', org2: 'ชื่อวิทยาเขต / คณะ',
   slogan: 'คำขวัญหรือวิสัยทัศน์ของหน่วยงาน',
-  footer: 'โทร 0 0000 0000 · www.rmuti.ac.th · เพจหน่วยงาน',
+  footer: 'โทร 0 0000 0000 · เว็บไซต์หน่วยงาน · เพจหน่วยงาน',
   credit: 'ภาพ : ข่าว : งานประชาสัมพันธ์',
   logoId: '', thaiDigits: false, defaultPage: 'builtin-newsletter', defaultCover: 'builtin-surin-cover'
 };
@@ -76,7 +76,7 @@ const DEFAULT_SETTINGS = {
 const demo = {
   async bootstrap() {
     return {
-      me: { email: 'demo@rmuti.ac.th', name: 'ผู้ใช้เดโม', role: 'admin', credit: '' },
+      me: { email: 'demo@gmail.com', name: 'ผู้ใช้เดโม', role: 'admin', credit: '' },
       settings: { ...DEFAULT_SETTINGS, ...(await kvGet('settings') || {}) },
       templates: await kvGet('templates') || [],
       rules: await kvGet('rules') || [],
@@ -86,7 +86,7 @@ const demo = {
   },
   async listNews() { return (await kvGet('newsIndex')) || []; },
   async createNews({ title }) {
-    const doc = { id: uid('n'), title: title || 'ข่าวใหม่', status: 'ร่าง', facts: { date: todayISO() }, texts: {}, photos: [], designs: [], owner: 'demo@rmuti.ac.th', updated: new Date().toISOString() };
+    const doc = { id: uid('n'), title: title || 'ข่าวใหม่', status: 'ร่าง', facts: { date: todayISO() }, texts: {}, photos: [], designs: [], owner: 'demo@gmail.com', updated: new Date().toISOString() };
     await demo.saveNews(doc);
     return doc;
   },
@@ -175,5 +175,8 @@ export const api = {
   getFont: (id) => DEMO ? demo.getFont(id) : call('getFont', { id }),
   saveExport: (p) => DEMO ? demo.saveExport(p) : call('saveExport', p),
   aiExtract: (p) => DEMO ? demo.aiExtract(p) : call('aiExtract', p),
-  aiWrite: (p) => DEMO ? demo.aiWrite(p) : call('aiWrite', p)
+  aiWrite: (p) => DEMO ? demo.aiWrite(p) : call('aiWrite', p),
+  listUsers: () => DEMO ? Promise.resolve([{ email: 'demo@gmail.com', name: 'ผู้ใช้เดโม', role: 'admin', fixed: true }]) : call('listUsers'),
+  setUserRole: (p) => DEMO ? Promise.reject(new ApiError('โหมดเดโมจัดการผู้ใช้ไม่ได้')) : call('setUserRole', p),
+  removeUser: (email) => DEMO ? Promise.reject(new ApiError('โหมดเดโมจัดการผู้ใช้ไม่ได้')) : call('removeUser', { email })
 };
