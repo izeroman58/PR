@@ -1,4 +1,4 @@
-// สตูดิโอข่าว — หน้าจอหลัก
+// ทำข่าว RMUTI — หน้าจอหลัก
 import { CONFIG } from './config.js';
 import { api, DEMO, setAuth, kvGet, kvSet } from './api.js';
 import { $, $$, uid, clone, esc, debounce, thaiDate, todayISO, toast, readFileAsDataURL, compressImage, downloadDataURL, dataURLtoFile, safeName, modal, confirmBox, promptBox } from './util.js';
@@ -174,7 +174,14 @@ async function openNews(id) {
     need: needImage,
     onChange: () => { markDirty(); },
     onSelect: el => drawProps(el),
-    onDropPhoto: (elId, pid) => assignPhoto(elId, pid)
+    onDropPhoto: (elId, pid, pt) => { if (elId) assignPhoto(elId, pid); else { const p = S.news.photos.find(x => x.id === pid); if (p) editor.addImageAt(pt, p); } },
+    onDropFiles: (files, slot, pt) => placeFiles(files, slot, pt),
+    onDropUrl: (url, slot, pt) => placeUrl(url, slot, pt),
+    onPasteImage: (file, slot) => placeFiles([new File([file], file.name && file.name !== 'image.png' ? file.name : 'วาง-' + Date.now() + '.png', { type: file.type })], slot, null),
+    onHist: (u, r) => { $('#tUndo').disabled = !u; $('#tRedo').disabled = !r; },
+    onMode: on => { $('#tMulti').classList.toggle('on', on); if (on) toast('โหมดเลือกหลายชิ้น: แตะชิ้นอื่นเพื่อเพิ่ม แตะพื้นที่ว่างเพื่อออก'); },
+    onHelp: () => showShortcuts(),
+    toast: m => toast(m)
   });
   drawDesignSeg();
   loadDesign();
@@ -214,6 +221,44 @@ $('#tFit').onclick = () => editor.setZoom(1);
 $('#tText').onclick = () => editor.add('text');
 $('#tImg').onclick = () => editor.add('image');
 $('#tShape').onclick = () => editor.add('shape');
+$('#tMulti').onclick = () => { editor.setMultiMode(!editor.multiMode); };
+$('#tHelp').onclick = () => showShortcuts();
+// กันเบราว์เซอร์เปิดไฟล์รูปแทนหน้าเว็บ เมื่อปล่อยไฟล์พลาดนอกพื้นที่
+addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+addEventListener('drop', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+
+// วางรูปจากภายนอก (ไฟล์ในเครื่อง / คลิปบอร์ด) ลงช่องรูป หรือสร้างช่องใหม่ตรงจุดที่ปล่อย
+async function placeFiles(files, slot, pt) {
+  if (!S.news) return;
+  const imgs = files.filter(f => /^image\/(jpeg|png|gif|bmp|heic|heif)$/i.test(f.type) || /^image\//.test(f.type));
+  if (!imgs.length) return toast('รองรับเฉพาะไฟล์รูป', 'err');
+  toast(imgs.length > 1 ? `กำลังอัปโหลด ${imgs.length} รูป…` : 'กำลังอัปโหลดรูป…');
+  const ps = await uploadPhotos(imgs);
+  if (!ps.length) return;
+  if (slot) assignPhoto(slot, ps[0].id); else editor.addImageAt(pt, ps[0]);
+  toast(ps.length > 1 ? `ใส่รูปแรกแล้ว อีก ${ps.length - 1} รูปอยู่ในแผง “รูปภาพ”` : 'ใส่รูปแล้ว');
+}
+async function placeUrl(url, slot, pt) {
+  try {
+    if (!/^(https?:|data:image\/)/.test(url)) throw new Error('bad');
+    const r = await fetch(url, { mode: 'cors' });
+    if (!r.ok) throw new Error('http');
+    const b = await r.blob();
+    if (!/^image\//.test(b.type)) throw new Error('type');
+    await placeFiles([new File([b], 'จากเว็บ-' + Date.now() + (b.type === 'image/png' ? '.png' : '.jpg'), { type: b.type })], slot, pt);
+  } catch (e) {
+    toast('เว็บต้นทางไม่อนุญาตให้ลากรูปตรง ๆ — คลิกขวาที่รูป “บันทึกรูปภาพ” ลงเครื่องก่อน แล้วลากไฟล์มาวาง หรือคลิกขวา “คัดลอกรูปภาพ” แล้วกด Ctrl+V', 'err');
+  }
+}
+function showShortcuts() {
+  const rows = [['Ctrl + Z', 'ย้อนกลับ'], ['Ctrl + Y หรือ Ctrl + Shift + Z', 'ทำซ้ำ (ไปข้างหน้า)'], ['Ctrl + C / X / V', 'คัดลอก / ตัด / วาง (วางข้ามหน้าข่าวกับภาพปกได้)'],
+    ['Ctrl + V (มีรูปในคลิปบอร์ด)', 'วางรูปลงช่องที่เลือก หรือสร้างช่องรูปใหม่'], ['Ctrl + D', 'ทำซ้ำชิ้นที่เลือก'], ['Ctrl + A', 'เลือกทั้งหมด'],
+    ['Shift + คลิก', 'เลือกเพิ่ม / เอาออกทีละชิ้น'], ['ลากบนพื้นที่ว่าง', 'ตีกรอบเลือกหลายชิ้น'], ['กดค้างที่ชิ้นงาน (มือถือ)', 'เข้าโหมดเลือกหลายชิ้น'],
+    ['Ctrl + G / Ctrl + Shift + G', 'จัดกลุ่ม / แยกกลุ่ม'], ['Ctrl + L', 'ล็อก / ปลดล็อก'], ['Ctrl + ] / Ctrl + [', 'นำไปหน้าสุด / ส่งไปหลังสุด'],
+    ['Delete', 'ลบ'], ['ลูกศร / Shift + ลูกศร', 'เลื่อน 1 / 10 px'], ['Alt ขณะลาก', 'ปิดการดูดเข้าแนวชั่วคราว'], ['Shift ขณะย่อขยาย', 'คงสัดส่วน'],
+    ['Enter / ดับเบิลคลิก', 'แก้ข้อความ หรือครอปรูป'], ['Esc', 'ยกเลิกการเลือก'], ['คลิกขวา', 'เมนูลัด'], ['?', 'เปิดหน้านี้']];
+  modal({ title: 'คีย์ลัดและวิธีใช้', body: `<table class="kbd">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><p class="muted small">ลากไฟล์รูปจากโฟลเดอร์ในเครื่องมาวางบนช่องรูปได้ทันที</p>`, actions: [{ label: 'ปิด', value: true, primary: true }] });
+}
 
 // แผงซ้าย / แท็บมือถือ
 $('#rail').innerHTML = [['info', 'ข้อมูลข่าว'], ['photos', 'รูปภาพ'], ['tpl', 'เทมเพลต'], ['canvas', 'จัดหน้า'], ['export', 'ส่งออก']]
@@ -238,8 +283,14 @@ function drawPanel() {
 }
 
 // ---------- แผง: ข้อมูลข่าว + AI ----------
-const FACTS = [['event', 'ชื่องาน / โครงการ', 'เช่น โครงการอบรมเชิงปฏิบัติการ…'], ['date', 'วันที่', '', 'date'], ['time', 'เวลา', '', 'time'], ['place', 'สถานที่', 'เช่น ห้องประชุมใหญ่ อาคาร…'],
-  ['chair', 'ประธาน (ชื่อ ตำแหน่ง)', 'เช่น ผศ.ดร.… รองอธิการบดี'], ['reporter', 'ผู้กล่าวรายงาน', ''], ['participants', 'ผู้เข้าร่วม', 'เช่น บุคลากร 60 คน'], ['purpose', 'วัตถุประสงค์', 'เพื่อ…'], ['notes', 'รายละเอียดเพิ่มเติม', 'กิจกรรมในงาน ข้อความสำคัญ', 'area']];
+const FACTS = [['mode', 'หน่วยงานของเรา', '', 'select', [['join', 'ไปเข้าร่วมงาน'], ['host', 'เป็นผู้จัดงาน']]],
+  ['event', 'ชื่องาน / พิธี / โครงการ', 'เช่น พิธีถวายพระเพลิงพระบรมศพ…'], ['date', 'วันที่', '', 'date'], ['time', 'เวลา', '', 'time'], ['place', 'สถานที่', 'เช่น ศาลากลางจังหวัดสุรินทร์'],
+  ['leader', 'ผู้บริหารของเราที่นำคณะ (ชื่อ ตำแหน่ง)', 'เว้นว่าง = ใช้ค่าจากหน้าตั้งค่า'], ['team', 'ผู้ร่วมจากหน่วยงานเรา', 'เช่น คณะผู้บริหาร บุคลากร และนักศึกษา'],
+  ['chair', 'ประธานในพิธี / ในงาน', 'เช่น ผู้ว่าราชการจังหวัดสุรินทร์'], ['organizer', 'หน่วยงานผู้จัด', 'เช่น จังหวัดสุรินทร์'], ['reporter', 'ผู้กล่าวรายงาน', ''],
+  ['participants', 'ผู้เข้าร่วมทั้งหมด', 'เช่น ข้าราชการ ประชาชน กว่า 500 คน'], ['purpose', 'วัตถุประสงค์', 'เพื่อ…'], ['notes', 'ลำดับพิธี / กิจกรรมสำคัญ', 'AI จะสรุปจากกำหนดการให้', 'area']];
+const factInput = ([k, l, ph, type, opts], f) => type === 'area' ? `<textarea data-f="${k}" rows="4" placeholder="${esc(ph)}">${esc(f[k] || '')}</textarea>`
+  : type === 'select' ? `<select class="inp" data-f="${k}">${opts.map(([v, t]) => `<option value="${v}" ${(f[k] || 'join') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`
+  : `<input data-f="${k}" type="${type || 'text'}" value="${esc(f[k] || '')}" placeholder="${esc(ph || '')}">`;
 const TEXTS = [['headline', 'หัวข่าว', 2], ['subhead', 'หัวข่าวรอง (ใช้บนภาพปก)', 2], ['short', 'ข่าวสั้น', 4], ['long', 'ข่าวยาว', 10], ['fb', 'ข้อความโพสต์ Facebook', 6]];
 
 function panelInfo(box) {
@@ -252,20 +303,23 @@ function panelInfo(box) {
     <input type="file" id="aiFiles" accept="application/pdf,image/*" multiple>
     <button class="btn" id="btnExtract">อ่านไฟล์ด้วย AI</button>
   </div>
-  <div class="form">${FACTS.map(([k, l, ph, type]) => `<label>${l}${type === 'area' ? `<textarea data-f="${k}" rows="3" placeholder="${esc(ph)}">${esc(f[k] || '')}</textarea>` : `<input data-f="${k}" type="${type || 'text'}" value="${esc(f[k] || '')}" placeholder="${esc(ph || '')}">`}</label>`).join('')}</div>
+  <div class="form">${FACTS.map(x => `<label>${x[1]}${factInput(x, f)}</label>`).join('')}</div>
   <div class="row2"><button class="btn primary" id="btnAI">เขียนด้วย AI</button><button class="btn" id="btnForm">เขียนจากแบบฟอร์ม</button></div>
   <p class="muted small">ข้อมูลที่ส่งเข้า AI แบบฟรีอาจถูกนำไปปรับปรุงบริการ อย่าแนบเอกสารที่มีเลขบัตรประชาชนหรือข้อมูลลับ</p>
   <div id="hlChoices" class="chips"></div>
   <div class="form">${TEXTS.map(([k, l, r]) => `<label>${l}<textarea data-t="${k}" rows="${r}">${esc(t[k] || '')}</textarea></label>`).join('')}</div>
   <div class="row2"><button class="btn primary" id="btnFill">ใส่ข้อความลงหน้าข่าวและปก</button><button class="btn" id="btnCopyFb">คัดลอกโพสต์ FB</button></div>`;
   drawHeadlineChoices();
-  box.querySelectorAll('[data-f]').forEach(i => i.addEventListener('input', () => { S.news.facts[i.dataset.f] = i.value; markDirty(); }));
+  box.querySelectorAll('[data-f]').forEach(i => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { S.news.facts[i.dataset.f] = i.value; markDirty(); }));
   box.querySelectorAll('[data-t]').forEach(i => i.addEventListener('input', () => { S.news.texts[i.dataset.t] = i.value; markDirty(); }));
-  $('#btnForm').onclick = () => applyTexts(formWrite(S.news.facts, S.news.title));
+  $('#btnForm').onclick = () => applyTexts(formWrite(S.news.facts, S.news.title, S.settings));
   $('#btnAI').onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'AI กำลังเขียน…';
     try { applyTexts(await api.aiWrite({ facts: S.news.facts, title: S.news.title })); toast('AI เขียนเสร็จแล้ว ตรวจทานก่อนเผยแพร่'); }
-    catch (err) { toast(err.message, 'err'); }
+    catch (err) {
+      if (err.code === 'auth' || err.code === 'denied') toast(err.message, 'err');
+      else { applyTexts(formWrite(S.news.facts, S.news.title, S.settings)); toast(err.message + ' — ระหว่างนี้เขียนจากแบบฟอร์มให้ก่อนแล้ว กด “เขียนด้วย AI” อีกครั้งภายหลังเพื่อให้ภาษาสละสลวยขึ้น', 'err'); }
+    }
     b.disabled = false; b.textContent = 'เขียนด้วย AI';
   };
   $('#btnExtract').onclick = async e => {
@@ -336,6 +390,9 @@ function panelPhotos(box) {
       <button class="x" data-del="${esc(p.id)}" aria-label="ลบรูป">×</button>
     </div>`).join('')}</div>`;
   $('#phIn').onchange = e => uploadPhotos([...e.target.files]);
+  box.ondragover = e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); box.classList.add('dropping'); } };
+  box.ondragleave = e => { if (!box.contains(e.relatedTarget)) box.classList.remove('dropping'); };
+  box.ondrop = e => { box.classList.remove('dropping'); const fs = [...e.dataTransfer.files].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); uploadPhotos(fs); } };
   $('#btnAuto').onclick = autoPlace;
   box.querySelectorAll('.ph-it').forEach(n => {
     n.addEventListener('dragstart', e => { e.dataTransfer.setData('text/x-photo', n.dataset.id); e.dataTransfer.effectAllowed = 'copy'; });
@@ -357,19 +414,21 @@ function panelPhotos(box) {
 }
 async function uploadPhotos(files) {
   const prog = $('#phProg');
-  let i = 0;
+  let i = 0; const out = [];
   for (const f of files) {
     i++; if (prog) prog.textContent = `กำลังอัปโหลด ${i}/${files.length}…`;
     try {
       const c = await compressImage(f);
       const r = await api.uploadImage({ newsId: S.news.id, name: f.name, dataUrl: c.dataUrl, kind: 'photo' });
-      S.news.photos.push({ id: r.id, thumb: c.thumb, w: c.w, h: c.h, sharp: c.sharp, name: f.name });
+      const ph = { id: r.id, thumb: c.thumb, w: c.w, h: c.h, sharp: c.sharp, name: f.name };
+      S.news.photos.push(ph); out.push(ph);
       if (!S.news.listThumb) S.news.listThumb = await smallThumb(c.thumb);
       markDirty();
     } catch (e) { toast(`${f.name}: ${e.message}`, 'err'); }
   }
   if (prog) prog.textContent = '';
   if (S.panel === 'photos') panelPhotos($('#panel'));
+  return out;
 }
 async function smallThumb(src) {
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
@@ -428,9 +487,9 @@ function panelTemplates(box) {
     c.insertAdjacentHTML('beforeend', `<span>${esc(t.name)}</span><button class="fav" aria-label="ติดดาว">${starSvg(isFav('template', t.id))}</button>`);
     c.onclick = async e => {
       if (e.target.closest('.fav')) { toggleFav('template', t.id).then(() => panelTemplates(box)); return; }
-      if (t.id !== d.templateId && !await confirmBox(`เปลี่ยนเป็น “${t.name}”? รูปที่วางไว้จะย้ายไปช่องใหม่ตามลำดับ`, 'เปลี่ยน')) return;
-      S.news.designs[S.di] = designFromTemplate(t, S.news, S.settings, S.me, d);
-      loadDesign(); markDirty(); panelTemplates(box);
+      editor.replace(designFromTemplate(t, S.news, S.settings, S.me, d));
+      markDirty(); panelTemplates(box);
+      toast(`เปลี่ยนเป็น “${t.name}” แล้ว — กด ↶ ย้อนกลับได้ถ้าไม่ชอบ`);
     };
     g.appendChild(c);
   });
@@ -527,20 +586,45 @@ const isHex = c => /^#[0-9a-f]{6}$/i.test(c || '');
 function colorRow(key, val, allowNone) {
   return `<div class="sw">${allowNone ? `<button class="swb none ${!val ? 'on' : ''}" data-c="${key}" data-v="" aria-label="ไม่มีสี">∅</button>` : ''}${SWATCH.map(c => `<button class="swb ${val === c ? 'on' : ''}" style="background:${c}" data-c="${key}" data-v="${c}" aria-label="${c}"></button>`).join('')}<input type="color" data-ci="${key}" value="${isHex(val) ? val : '#000000'}" aria-label="เลือกสีเอง"></div>`;
 }
+function alignBtns(multi) {
+  const A = [['left', 'ชิดซ้าย', '⇤'], ['center', 'กึ่งกลางแนวนอน', '↔'], ['right', 'ชิดขวา', '⇥'], ['top', 'ชิดบน', '⤒'], ['middle', 'กึ่งกลางแนวตั้ง', '↕'], ['bottom', 'ชิดล่าง', '⤓']];
+  return `<div class="btns aln">${A.map(([k, t, i]) => `<button class="btn sm" data-r="${k}" title="${t}" aria-label="${t}">${i}</button>`).join('')}${multi ? '<button class="btn sm" data-r="dh" title="กระจายระยะแนวนอนเท่ากัน">⇹ กระจาย</button><button class="btn sm" data-r="dv" title="กระจายระยะแนวตั้งเท่ากัน">⇳ กระจาย</button>' : ''}</div>`;
+}
+function multiProps(box) {
+  const els = editor.selected(), grp = editor.isGroup(), locked = els.every(e => e.lock);
+  const anyText = els.some(e => e.type === 'text');
+  box.innerHTML = `<h3>เลือก ${els.length} ชิ้น${grp ? ' <span class="tag">กลุ่ม</span>' : ''}</h3>
+    <p class="muted small">ลากชิ้นใดก็ได้เพื่อย้ายทั้งหมด · ${innerWidth < 1000 ? 'แตะชิ้นอื่นเพื่อเพิ่ม/เอาออก' : 'Shift+คลิกเพื่อเพิ่ม/เอาออก'}</p>
+    <div class="pgrp"><span class="lbl">${grp ? 'จัดตำแหน่งกลุ่มบนหน้า' : 'จัดแนวระหว่างชิ้น'}</span>${alignBtns(!grp)}</div>
+    <div class="pgrp btns">${grp ? '<button class="btn sm" data-r="ungroup">แยกกลุ่ม</button>' : '<button class="btn sm primary" data-r="group">จัดกลุ่ม</button>'}<button class="btn sm" data-r="lock">${locked ? '🔓 ปลดล็อก' : '🔒 ล็อก'}</button></div>
+    ${anyText ? `<div class="pgrp"><span class="lbl">สีตัวอักษร (ทุกชิ้นที่เป็นข้อความ)</span>${colorRow('color', '')}</div>` : ''}
+    <div class="pgrp"><span class="lbl">ลำดับชั้น</span><div class="btns"><button class="btn sm" data-o="front">หน้าสุด</button><button class="btn sm" data-o="up">ขึ้น</button><button class="btn sm" data-o="down">ลง</button><button class="btn sm" data-o="back">หลังสุด</button></div></div>
+    <div class="pgrp btns"><button class="btn sm" data-r="copy">คัดลอก</button><button class="btn sm" data-r="dup">ทำซ้ำ</button><button class="btn sm danger" data-r="del">ลบ ${els.length} ชิ้น</button></div>
+    <div class="pgrp"><button class="btn sm" id="pDesel">ยกเลิกการเลือก</button></div>`;
+  box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => editor.run(b.dataset.r));
+  box.querySelectorAll('[data-o]').forEach(b => b.onclick = () => editor.order(b.dataset.o));
+  const setColor = v => editor.update(e => { if (e.type === 'text') { e.s = e.s || {}; e.s.color = v; } });
+  box.querySelectorAll('[data-c]').forEach(b => b.onclick = () => setColor(b.dataset.v));
+  box.querySelectorAll('[data-ci]').forEach(i => i.onchange = () => setColor(i.value));
+  box.querySelector('#pDesel').onclick = () => { editor.select(null); editor.setMultiMode(false); };
+}
 function drawProps(el) {
   const box = $('#props');
   document.body.classList.toggle('has-sel', !!el);
   if (!S.news) return;
   if (!el) return pageProps(box);
+  if (editor.count > 1) return multiProps(box);
   const s = el.s || {};
   const common = `
+    <div class="pgrp"><span class="lbl">จัดตำแหน่งบนหน้า</span>${alignBtns(false)}</div>
     <div class="pgrp"><span class="lbl">ลำดับชั้น</span><div class="btns"><button class="btn sm" data-o="front">หน้าสุด</button><button class="btn sm" data-o="up">ขึ้น</button><button class="btn sm" data-o="down">ลง</button><button class="btn sm" data-o="back">หลังสุด</button></div></div>
-    <div class="pgrp btns"><button class="btn sm" id="pLock">${el.lock ? 'ปลดล็อก' : 'ล็อก'}</button><button class="btn sm" id="pDup">ทำซ้ำ</button><button class="btn sm danger" id="pDel">ลบ</button></div>`;
+    <div class="pgrp btns"><button class="btn sm" data-r="copy" title="Ctrl+C">คัดลอก</button><button class="btn sm" data-r="paste" title="Ctrl+V">วาง</button><button class="btn sm" data-r="dup" title="Ctrl+D">ทำซ้ำ</button><button class="btn sm" data-r="lock" title="Ctrl+L">${el.lock ? '🔓 ปลดล็อก' : '🔒 ล็อก'}</button>${el.g ? '<button class="btn sm" data-r="ungroup">แยกกลุ่ม</button>' : ''}<button class="btn sm danger" data-r="del" title="Delete">ลบ</button></div>`;
   let h = '';
   if (el.type === 'text') {
     h = `<h3>ข้อความ${el.bind ? ` <span class="tag">${esc(BIND_LABEL[el.bind] || el.bind)}</span>` : ''}</h3>
     <div class="pgrp"><span class="lbl">ฟอนต์</span><button class="fontbtn" id="pFont" style="font-family:'${esc(s.font || 'Sarabun')}'">${esc(s.font || 'Sarabun')} ${isFav('font', s.font) ? starSvg(true) : ''}</button></div>
-    <div class="pgrp two"><label>ขนาด<input type="number" min="8" max="400" data-n="size" value="${s.size || 28}"></label><label>ระยะบรรทัด<input type="number" step="0.05" min="0.8" max="3" data-n="lh" value="${s.lh || 1.4}"></label></div>
+    <div class="pgrp two"><label>ขนาด<span class="sizer"><button class="btn sm" id="pSm" aria-label="เล็กลง">A−</button><input type="number" min="8" max="400" id="pSize" value="${s.size || 28}"><button class="btn sm" id="pLg" aria-label="ใหญ่ขึ้น">A+</button></span></label><label>ระยะบรรทัด<input type="number" step="0.05" min="0.8" max="3" data-n="lh" value="${s.lh || 1.4}"></label></div>
+    <p class="muted small" id="pShown"></p>
     <div class="pgrp btns"><button class="btn sm ${s.weight >= 600 ? 'on' : ''}" id="pB"><b>หนา</b></button><button class="btn sm ${s.italic ? 'on' : ''}" id="pI"><i>เอียง</i></button>${['left', 'center', 'right', 'justify'].map(a => `<button class="btn sm ${(s.align || 'left') === a ? 'on' : ''}" data-al="${a}">${{ left: 'ชิดซ้าย', center: 'กลาง', right: 'ชิดขวา', justify: 'เต็มบรรทัด' }[a]}</button>`).join('')}</div>
     <div class="pgrp"><span class="lbl">สีตัวอักษร</span>${colorRow('color', s.color)}</div>
     <div class="pgrp"><span class="lbl">พื้นหลังข้อความ</span>${colorRow('bg', s.bg, true)}</div>
@@ -574,9 +658,7 @@ function drawProps(el) {
   const on = (id, fn) => { const n = box.querySelector('#' + id); if (n) n.onclick = fn; };
   on('pB', () => up(e => { e.s.weight = (e.s.weight || 400) >= 600 ? 400 : 700; }));
   on('pI', () => up(e => { e.s.italic = !e.s.italic; }));
-  on('pLock', () => editor.update(e => { e.lock = !e.lock; }));
-  on('pDup', () => editor.duplicate());
-  on('pDel', () => editor.remove());
+  box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => editor.run(b.dataset.r));
   on('pEdit', () => { if (innerWidth < 1000) setPanel('canvas'); editor.startEdit(el.id); });
   on('pRebind', () => editor.update(e => { e.text = fillBindings({ elements: [clone(e)] }, S.news, S.settings, S.me).elements[0].text; }));
   on('pFont', () => fontPicker(s.font, f => up(e => { e.s.font = f; })));
@@ -584,7 +666,21 @@ function drawProps(el) {
   on('pReset', () => editor.update(e => { e.img.ox = 0; e.img.oy = 0; e.img.z = 1; }));
   on('pClear', () => editor.update(e => { e.img = null; }));
   on('pChange', () => setPanel('photos'));
-  const fit = box.querySelector('#pFit'); if (fit) fit.onchange = () => up(e => { e.s.autoFit = fit.checked; });
+  const fit = box.querySelector('#pFit'); if (fit) fit.onchange = () => { up(e => { e.s.autoFit = fit.checked; }); if (!fit.checked && editor.growText()) editor.amend(); };
+  // ขนาดตัวอักษร: ตั้งเองแล้วปิดการย่ออัตโนมัติ และยืดกรอบให้พอดีข้อความ
+  const setSize = v => {
+    v = Math.max(8, Math.min(400, Math.round(v) || 28));
+    const wasFit = editor.el()?.s?.autoFit;
+    up(e => { e.s.size = v; e.s.autoFit = false; });
+    if (editor.growText()) editor.amend();
+    if (wasFit) toast('ปิด “ย่อให้พอดีกรอบอัตโนมัติ” ให้แล้ว ตัวอักษรจึงขยายตามตัวเลข');
+  };
+  const si = box.querySelector('#pSize'); if (si) si.onchange = () => setSize(+si.value);
+  const step = v => Math.max(1, Math.round(v * 0.08));
+  on('pSm', () => { const v = editor.el().s.size || 28; setSize(v - step(v)); });
+  on('pLg', () => { const v = editor.el().s.size || 28; setSize(v + step(v)); });
+  const shown = box.querySelector('#pShown');
+  if (shown && s.autoFit) requestAnimationFrame(() => { const v = editor.shownSize(el.id); if (v && v < (s.size || 28)) shown.textContent = `ย่ออัตโนมัติอยู่ แสดงจริง ${v} จากที่ตั้งไว้ ${s.size || 28} — กด A+ หรือพิมพ์ขนาดเพื่อขยาย`; });
   const sh = box.querySelector('#pSh'); if (sh) sh.onchange = () => up(e => { e.s.shadow = sh.checked; });
   const z = box.querySelector('#pZoom'); if (z) { z.oninput = () => { const e = editor.el(); e.img.z = +z.value; clampPan(e); editor.liveImg(e); }; z.onchange = () => editor.commit(); }
   const rad = box.querySelector('#pRad'); if (rad) rad.onchange = () => up(e => { e.s.radius = +rad.value; });
@@ -803,6 +899,13 @@ function showSettings() {
   <div class="form grid2">
     ${[['org1', 'ชื่อหน่วยงาน'], ['org2', 'บรรทัดที่ 2 (วิทยาเขต/คณะ)'], ['slogan', 'คำขวัญ / วิสัยทัศน์'], ['footer', 'ข้อมูลติดต่อท้ายภาพ'], ['credit', 'เครดิตเริ่มต้น']].map(([k, l]) => `<label>${l}<input class="inp" data-s="${k}" value="${esc(st[k] || '')}" ${adm ? '' : 'disabled'}></label>`).join('')}
     <label class="ck"><input type="checkbox" id="sTd" ${st.thaiDigits ? 'checked' : ''} ${adm ? '' : 'disabled'}> ใช้เลขไทยในวันที่ (๑๐ ธันวาคม พ.ศ. ๒๕๖๙)</label>
+  </div>
+  <h3 class="mt">การเขียนข่าวด้วย AI</h3>
+  <div class="form">
+    <label>ผู้บริหารที่นำคณะเป็นหลัก (ชื่อ ตำแหน่ง)<input class="inp" data-s="leader" value="${esc(st.leader || '')}" placeholder="เช่น ผู้ช่วยศาสตราจารย์ ดร.… รองอธิการบดีประจำวิทยาเขตสุรินทร์" ${adm ? '' : 'disabled'}></label>
+    <label>ผู้ร่วมจากหน่วยงานเรา (ค่าเริ่มต้น)<input class="inp" data-s="team" value="${esc(st.team || '')}" placeholder="คณะผู้บริหาร และบุคลากร" ${adm ? '' : 'disabled'}></label>
+    <label>แฮชแท็กท้ายโพสต์ Facebook<input class="inp" data-s="hashtags" value="${esc(st.hashtags || '')}" placeholder="#ราชมงคลอีสาน #ราชมงคลสุรินทร์" ${adm ? '' : 'disabled'}></label>
+    <label>แนวทางเขียนข่าวเพิ่มเติม (ไม่บังคับ)<textarea class="inp" data-s="aiStyle" rows="3" placeholder="เช่น ใช้คำว่า “มหาวิทยาลัยเทคโนโลยีราชมงคลอีสาน วิทยาเขตสุรินทร์” เต็มในย่อหน้าแรก" ${adm ? '' : 'disabled'}>${esc(st.aiStyle || '')}</textarea></label>
   </div>
   <div class="logo-row"><div class="logo-prev" id="logoPrev"></div>${adm ? '<label class="upl sm"><input type="file" id="logoIn" accept="image/png,image/jpeg"><span>อัปโหลดโลโก้ (PNG พื้นใส)</span></label>' : ''}</div>
   ${adm ? '<button class="btn primary" id="sSave">บันทึก</button>' : ''}</div>
