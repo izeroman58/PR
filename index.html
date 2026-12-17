@@ -68,8 +68,8 @@
       <aside class="panel" id="panel"></aside>
       <div class="stagewrap">
         <div class="tools">
-          <button class="btn sm" id="tUndo" title="ย้อนกลับ (Ctrl+Z)">↶</button>
-          <button class="btn sm" id="tRedo" title="ทำซ้ำ (Ctrl+Y)">↷</button>
+          <button class="btn sm" id="tUndo" title="ย้อนกลับ (Ctrl+Z)" aria-label="ย้อนกลับ">↶<span class="tl"> ย้อนกลับ</span></button>
+          <button class="btn sm" id="tRedo" title="ทำซ้ำ (Ctrl+Y)" aria-label="ทำซ้ำ">↷<span class="tl"> ทำซ้ำ</span></button>
           <span class="sep"></span>
           <button class="btn sm" id="tZout" title="ย่อ">−</button>
           <button class="btn sm" id="tFit" title="พอดีจอ">พอดีจอ</button>
@@ -78,6 +78,9 @@
           <button class="btn sm" id="tText">+ ข้อความ</button>
           <button class="btn sm" id="tImg">+ ช่องรูป</button>
           <button class="btn sm" id="tShape">+ รูปทรง</button>
+          <span class="sep"></span>
+          <button class="btn sm" id="tMulti" title="เลือกหลายชิ้น (หรือกดค้างที่ชิ้นงาน / Shift+คลิก)">☑<span class="tl"> เลือกหลายชิ้น</span></button>
+          <button class="btn sm" id="tHelp" title="คีย์ลัด (?)" aria-label="คีย์ลัด">?</button>
         </div>
         <div class="stage" id="stage"></div>
       </div>

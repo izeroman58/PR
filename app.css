@@ -264,3 +264,35 @@ body.in-ws { overflow: hidden; }
   .hhead h1 { font-size: 21px; }
   .home { padding: 16px 12px 60px; }
 }
+.sec h3.mt{margin:20px 0 8px;font-size:15px}
+/* ---- ตัวแก้ไข: เลือกหลายชิ้น เส้นช่วยจัดแนว เมนูคลิกขวา ---- */
+.selbox.multi { border-style: dashed; }
+.selbox .mb { position: absolute; border: 1.5px solid var(--acc); box-sizing: border-box; }
+.selbox .mb.lk { border-color: #999; border-style: dotted; }
+.selbox .cnt { position: absolute; left: 0; background: var(--acc); color: #fff; border-radius: 999px; white-space: nowrap; font-family: inherit; }
+.selbox .lk { position: absolute; right: 0; top: 0; transform: translate(50%, -50%); font-style: normal; }
+.guides { position: absolute; inset: 0; pointer-events: none; z-index: 11; }
+.guides i { position: absolute; background: #ff2d87; }
+.marq { position: fixed; border: 1px dashed var(--acc); background: rgba(242, 107, 29, .1); pointer-events: none; z-index: 50; }
+.vp.dropping { outline: 3px dashed var(--acc); outline-offset: -6px; }
+.panel.dropping { outline: 3px dashed var(--acc); outline-offset: -6px; }
+.ctxmenu { position: fixed; z-index: 60; min-width: 220px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 6px; }
+.ctxmenu button { display: flex; width: 100%; justify-content: space-between; gap: 16px; padding: 8px 10px; border: 0; background: none; border-radius: 8px; font: inherit; cursor: pointer; text-align: left; }
+.ctxmenu button:hover:not(:disabled) { background: #fff1e8; }
+.ctxmenu button:disabled { opacity: .4; cursor: default; }
+.ctxmenu kbd { color: #8a8f98; font-family: inherit; font-size: 12px; }
+.ctxmenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.tools .btn.on { background: var(--acc); color: #fff; border-color: var(--acc); }
+.tools .btn:disabled { opacity: .35; }
+.btns.aln .btn { min-width: 36px; }
+.sizer { display: flex; gap: 4px; align-items: center; }
+.sizer input { width: 64px; min-width: 0; flex: 1; text-align: center; }
+.sizer .btn { flex: none; padding-inline: 8px; }
+table.kbd { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.kbd td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.kbd kbd { display: inline-block; background: #f4f5f7; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; font-family: inherit; font-size: 13px; white-space: nowrap; }
+@media (max-width: 999px) { .tools .tl { display: none; } }
+.ctxmenu button { padding: 6px 10px; }
+@media (max-width: 1599px) { #tRedo .tl, #tMulti .tl { display: none; } }
+.stage .vp { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.stage .el.editing, .stage .el.editing * { -webkit-user-select: text; user-select: text; }
