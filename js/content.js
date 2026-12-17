@@ -1,5 +1,5 @@
 // ผูกข้อมูลข่าวเข้ากับเทมเพลต + เลือกเทมเพลตตามกฎช่วงเวลา + เขียนข่าวจากแบบฟอร์ม (ไม่ใช้ AI)
-import { clone, thaiDate, uid } from './util.js';
+import { clone, thaiDate, uid } from './util.js?v=20261217';
 
 export function bindValue(bind, news, settings, me) {
   const f = news.facts || {}, t = news.texts || {};

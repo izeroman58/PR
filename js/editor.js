@@ -1,6 +1,6 @@
 // ตัวแก้ไขหน้า: เลือก (ทีละชิ้น/หลายชิ้น) ลาก ย่อขยาย แก้ข้อความ ครอปรูป จัดกลุ่ม จัดแนว คัดลอก/วาง ย้อนกลับ
-import { renderDesign, fitTexts, imgBox, clampPan } from './render.js';
-import { clone, uid } from './util.js';
+import { renderDesign, fitTexts, imgBox, clampPan } from './render.js?v=20261217';
+import { clone, uid } from './util.js?v=20261217';
 
 const CLIP_KEY = 'ns-clip';
 export const CLIP_MARK = '[ทำข่าว RMUTI: วัตถุที่คัดลอก]';
@@ -433,9 +433,8 @@ export class Editor {
       const pt = this.toPage(e.clientX, e.clientY);
       const pid = dt.getData('text/x-photo');
       if (pid) { if (slot) this.o.onDropPhoto && this.o.onDropPhoto(slot, pid); else this.o.onDropPhoto && this.o.onDropPhoto(null, pid, pt); return; }
-      const files = [...(dt.files || [])].filter(f => /^image\//.test(f.type));
+      const files = [...(dt.files || [])];
       if (files.length) { this.o.onDropFiles && this.o.onDropFiles(files, slot, pt); return; }
-      if (dt.files && dt.files.length) { this.say('รองรับเฉพาะไฟล์รูป JPG หรือ PNG'); return; }
       let url = (dt.getData('text/uri-list') || '').split('\n').find(l => l && !l.startsWith('#'));
       const html = dt.getData('text/html');
       const m = html && /<img[^>]+src=["']([^"']+)["']/i.exec(html);

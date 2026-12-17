@@ -10,8 +10,8 @@ export function debounce(fn, ms) {
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
 
-const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
-const MONTHS_S = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+export const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+export const MONTHS_S = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 
 export function toThaiDigits(s) {
   return String(s).replace(/[0-9]/g, d => '๐๑๒๓๔๕๖๗๘๙'[d]);
@@ -56,34 +56,57 @@ function loadImage(src) {
   return new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => res(img);
-    img.onerror = rej;
+    img.onerror = () => rej(new Error('เปิดรูปนี้ไม่ได้ (ถ้าเป็นไฟล์ HEIC จาก iPhone ให้แปลงเป็น JPG ก่อน หรือตั้งกล้องเป็น “เข้ากันได้มากที่สุด”)'));
     img.src = src;
   });
 }
 
-// ย่อรูปก่อนอัปโหลด + ทำภาพย่อ + คะแนนความคมชัด (ค่าต่ำ = เบลอ)
-export async function compressImage(file, max = 2000, quality = 0.85) {
-  const src = URL.createObjectURL(file);
-  try {
-    const img = await loadImage(src);
-    const r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-    const w = Math.round(img.naturalWidth * r), h = Math.round(img.naturalHeight * r);
+// ย่อรูปแบบคุณภาพสูง: ย่อทีละครึ่งจนใกล้ขนาดเป้าหมาย ลดรอยหยักและลายมัวเร
+export function resizeTo(img, w, h) {
+  let src = img, sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
+  while (sw / 2 >= w * 1.2 && sh / 2 >= h * 1.2) {
     const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    c.getContext('2d').drawImage(img, 0, 0, w, h);
-    const dataUrl = c.toDataURL('image/jpeg', quality);
-    const tr = 360 / Math.max(w, h);
-    const tw = Math.round(w * tr), th = Math.round(h * tr);
-    const t = document.createElement('canvas');
-    t.width = tw; t.height = th;
-    const tctx = t.getContext('2d');
-    tctx.drawImage(c, 0, 0, tw, th);
-    const thumb = t.toDataURL('image/jpeg', 0.75);
-    const sharp = sharpness(tctx.getImageData(0, 0, tw, th));
-    return { dataUrl, w, h, thumb, sharp };
-  } finally {
-    URL.revokeObjectURL(src);
+    c.width = Math.round(sw / 2); c.height = Math.round(sh / 2);
+    const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(src, 0, 0, c.width, c.height);
+    src = c; sw = c.width; sh = c.height;
   }
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, w, h);
+  return c;
+}
+export async function loadFileImage(file) {
+  const src = URL.createObjectURL(file);
+  try { return await loadImage(src); } finally { setTimeout(() => URL.revokeObjectURL(src), 1000); }
+}
+
+// ย่อรูปก่อนอัปโหลด + ภาพย่อ + คะแนนความคมชัด (ค่าต่ำ = เบลอ)
+// orig: ทำไฟล์ต้นฉบับความละเอียดสูงไว้ใช้ตอนส่งออกด้วย (ยาวสุด origMax px คุณภาพ 95%)
+export async function compressImage(file, max = 1600, quality = 0.9, { orig = false, origMax = 5000 } = {}) {
+  const img = await loadImage(URL.createObjectURL(file));
+  const nw = img.naturalWidth, nh = img.naturalHeight;
+  const r = Math.min(1, max / Math.max(nw, nh));
+  const w = Math.round(nw * r), h = Math.round(nh * r);
+  const c = resizeTo(img, w, h);
+  const dataUrl = c.toDataURL('image/jpeg', quality);
+  const tr = 360 / Math.max(w, h);
+  const t = resizeTo(c, Math.round(w * tr), Math.round(h * tr));
+  const thumb = t.toDataURL('image/jpeg', 0.75);
+  // คะแนนความคมคำนวณแบบเดิม (ย่อขั้นเดียว) ให้เกณฑ์ “อาจเบลอ” เท่าเดิม
+  const sc = document.createElement('canvas'); sc.width = t.width; sc.height = t.height;
+  const sctx = sc.getContext('2d'); sctx.drawImage(c, 0, 0, sc.width, sc.height);
+  const sharp = sharpness(sctx.getImageData(0, 0, sc.width, sc.height));
+  let o = null;
+  // เก็บต้นฉบับเฉพาะเมื่อรูปใหญ่กว่าชุดแก้ไขจริง
+  if (orig && Math.max(nw, nh) > max * 1.1) {
+    const ro = Math.min(1, origMax / Math.max(nw, nh));
+    const oc = ro < 1 ? resizeTo(img, Math.round(nw * ro), Math.round(nh * ro)) : resizeTo(img, nw, nh);
+    o = { dataUrl: oc.toDataURL('image/jpeg', 0.95), w: oc.width, h: oc.height };
+  }
+  URL.revokeObjectURL(img.src);
+  return { dataUrl, w, h, thumb, sharp, orig: o };
 }
 
 // ความแปรปรวนของ Laplacian บนภาพย่อ

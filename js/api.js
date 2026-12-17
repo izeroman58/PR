@@ -1,6 +1,6 @@
 // ชั้นติดต่อข้อมูล: โหมดจริง = Apps Script, โหมดเดโม = IndexedDB ในเครื่อง
-import { CONFIG } from './config.js';
-import { uid, todayISO } from './util.js';
+import { CONFIG } from './config.js?v=20261217';
+import { uid, todayISO } from './util.js?v=20261217';
 
 export const DEMO = !CONFIG.API_URL;
 
@@ -95,8 +95,8 @@ const demo = {
     doc.updated = new Date().toISOString();
     await kvSet('news:' + doc.id, doc);
     const idx = (await kvGet('newsIndex')) || [];
-    const meta = { id: doc.id, title: doc.title, status: doc.status, eventDate: doc.facts?.date || '', updated: doc.updated, owner: doc.owner, thumb: doc.photos?.[0]?.thumb || '' };
     const i = idx.findIndex(x => x.id === doc.id);
+    const meta = { id: doc.id, title: doc.title, status: doc.status, eventDate: doc.facts?.date || '', updated: doc.updated, owner: doc.owner, ownerName: 'ผู้ใช้เดโม', thumb: doc.listThumb || doc.photos?.[0]?.thumb || '', posterId: i >= 0 ? idx[i].posterId : '', posterAt: i >= 0 ? idx[i].posterAt : '' };
     if (i >= 0) idx[i] = meta; else idx.unshift(meta);
     await kvSet('newsIndex', idx);
     return { updated: doc.updated };
@@ -133,6 +133,21 @@ const demo = {
   },
   async getFont(id) { return kvGet('font:' + id); },
   async saveExport() { return { id: null }; },
+  async duplicateNews({ id, title }) {
+    const src = await kvGet('news:' + id);
+    const doc = JSON.parse(JSON.stringify(src));
+    Object.assign(doc, { id: uid('n'), title: title || src.title + ' (สำเนา)', status: 'ร่าง', owner: 'demo@gmail.com' });
+    await demo.saveNews(doc);
+    return { id: doc.id };
+  },
+  async savePoster({ newsId, dataUrl }) {
+    const id = uid('i'); await kvSet('img:' + id, dataUrl);
+    const idx = (await kvGet('newsIndex')) || [];
+    const n = idx.find(x => x.id === newsId);
+    const at = new Date().toISOString();
+    if (n) { if (n.posterId) await kvDel('img:' + n.posterId); n.posterId = id; n.posterAt = at; await kvSet('newsIndex', idx); }
+    return { id, at };
+  },
   async aiExtract() { throw new ApiError('โหมดเดโมใช้ AI ไม่ได้ — ตั้งค่า Apps Script ตาม README ก่อน หรือกรอกข้อมูลเองแล้วกด “เขียนจากแบบฟอร์ม”'); },
   async aiWrite() { throw new ApiError('โหมดเดโมใช้ AI ไม่ได้ — ใช้ปุ่ม “เขียนจากแบบฟอร์ม” แทน'); }
 };
@@ -153,18 +168,26 @@ export const api = {
     kvSet('cache:' + r.id, p.dataUrl).catch(() => {});
     return r;
   },
-  async getImage(id) {
+  // persist=false ใช้กับรูปต้นฉบับความละเอียดสูง: ไม่เก็บลงเครื่อง และลบออกจากหน่วยความจำได้หลังส่งออก
+  async getImage(id, persist = true) {
     if (!id) return null;
     if (imgCache.has(id)) return imgCache.get(id);
-    let d = await kvGet('cache:' + id).catch(() => null);
+    let d = persist ? await kvGet('cache:' + id).catch(() => null) : null;
     if (!d) {
       d = DEMO ? await demo.getImage(id) : await call('getImage', { id });
-      if (d) kvSet('cache:' + id, d).catch(() => {});
+      if (d && persist) kvSet('cache:' + id, d).catch(() => {});
     }
     if (d) imgCache.set(id, d);
     return d;
   },
+  async uploadOriginal(p) { const r = DEMO ? await demo.uploadImage(p) : await call('uploadImage', { ...p, orig: true }); return r; },
+  forgetImage: (id) => imgCache.delete(id),
   peekImage: (id) => imgCache.get(id),
+  duplicateNews: (p) => DEMO ? demo.duplicateNews(p) : call('duplicateNews', p),
+  savePoster: (p) => DEMO ? demo.savePoster(p) : call('savePoster', p),
+  createReport: (p) => DEMO ? Promise.reject(new ApiError('โหมดเดโมสร้าง Google Sheet ไม่ได้ — ใช้ปุ่ม “คัดลอกตาราง” แทน')) : call('createReport', p),
+  reportXlsx: (id) => call('reportXlsx', { id }),
+  saveReportFile: (p) => DEMO ? Promise.resolve({ id: null }) : call('saveReportFile', p),
   deleteImage: (id) => DEMO ? demo.deleteImage(id) : call('deleteImage', { id }),
   saveTemplate: (t) => DEMO ? demo.saveTemplate(t) : call('saveTemplate', { template: t }),
   deleteTemplate: (id) => DEMO ? demo.deleteTemplate(id) : call('deleteTemplate', { id }),

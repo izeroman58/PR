@@ -1,13 +1,15 @@
 // ทำข่าว RMUTI — หน้าจอหลัก
-import { CONFIG } from './config.js';
-import { api, DEMO, setAuth, kvGet, kvSet } from './api.js';
-import { $, $$, uid, clone, esc, debounce, thaiDate, todayISO, toast, readFileAsDataURL, compressImage, downloadDataURL, dataURLtoFile, safeName, modal, confirmBox, promptBox } from './util.js';
-import { FONTS, allFonts, loadGoogleFont, registerCustomFont, ensureFonts, fontsInDesign } from './fonts.js';
-import { BUILTIN_TEMPLATES } from './templates.js';
-import { renderDesign, fitTexts, BIND_LABEL, clampPan } from './render.js';
-import { Editor } from './editor.js';
-import { fillBindings, designFromTemplate, pickTemplate, ruleMatches, formWrite } from './content.js';
+import { CONFIG } from './config.js?v=20261217';
+import { api, DEMO, setAuth, kvGet, kvSet } from './api.js?v=20261217';
+import { $, $$, uid, clone, esc, debounce, thaiDate, todayISO, toast, readFileAsDataURL, compressImage, resizeTo, loadFileImage, MONTHS, MONTHS_S, downloadDataURL, dataURLtoFile, safeName, modal, confirmBox, promptBox } from './util.js?v=20261217';
+import { FONTS, allFonts, loadGoogleFont, registerCustomFont, ensureFonts, fontsInDesign } from './fonts.js?v=20261217';
+import { BUILTIN_TEMPLATES } from './templates.js?v=20261217';
+import { renderDesign, fitTexts, BIND_LABEL, clampPan } from './render.js?v=20261217';
+import { Editor } from './editor.js?v=20261217';
+import { fillBindings, designFromTemplate, pickTemplate, ruleMatches, formWrite } from './content.js?v=20261217';
 
+// เลขเวอร์ชัน: ต้องตรงกับ ?v= ใน index.html และบรรทัด import ทุกไฟล์
+export const APP_VERSION = '20261217';
 const S = { me: null, settings: {}, custom: [], rules: [], favs: [], fonts: [], list: [], news: null, di: 0, panel: 'info', mtab: 'info', saving: false };
 const STATUSES = ['ร่าง', 'รอตรวจ', 'อนุมัติ', 'เผยแพร่แล้ว'];
 const ICON = {
@@ -82,8 +84,8 @@ const roleName = r => ({ admin: 'ผู้ดูแลระบบ', editor: '�
 
 function show(id) {
   $$('.view').forEach(v => v.hidden = v.id !== id);
-  $('#homeTabs').hidden = !['vNews', 'vTpl', 'vSet'].includes(id);
-  $$('#homeTabs button').forEach(b => b.classList.toggle('on', 'v' + b.dataset.v === id));
+  $('#homeTabs').hidden = !['vNews', 'vTpl', 'vSet', 'vStats'].includes(id);
+  $$('#homeTabs button').forEach(b => b.classList.toggle('on', { vNews: 'news', vTpl: 'tpl', vSet: 'set', vStats: 'stats' }[id] === b.dataset.v));
   document.body.classList.toggle('in-ws', id === 'vEdit');
 }
 
@@ -94,33 +96,157 @@ function route() {
   if (h.startsWith('news-')) return openNews(h.slice(5));
   if (h === 'templates') return showTemplates();
   if (h === 'settings') return showSettings();
+  if (h === 'stats') return showStats();
   showList();
 }
 window.addEventListener('hashchange', () => { if (S.news && !location.hash.startsWith('#news-')) leaveNews(); route(); });
-$('#homeTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) location.hash = { news: '', tpl: 'templates', set: 'settings' }[b.dataset.v]; if (b && b.dataset.v === 'news') route(); });
+$('#homeTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) location.hash = { news: '', tpl: 'templates', set: 'settings', stats: 'stats' }[b.dataset.v]; if (b && b.dataset.v === 'news') route(); });
+
+// ================= รอบประเมิน (1 มี.ค.–31 ส.ค. / 1 ก.ย.–ปลาย ก.พ.) =================
+const isLeap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+function roundOf(iso) {
+  const [y, m] = (iso || todayISO()).split('-').map(Number);
+  if (m >= 3 && m <= 8) return mkRound(1, y);
+  return mkRound(2, m >= 9 ? y : y - 1);
+}
+function mkRound(no, y) {
+  const r = no === 1 ? { no, y, start: `${y}-03-01`, end: `${y}-08-31` } : { no, y, start: `${y}-09-01`, end: `${y + 1}-02-${isLeap(y + 1) ? 29 : 28}` };
+  r.key = `${y}-${no}`;
+  r.label = `รอบ ${no}/${y + 543} (${thaiDate(r.start, { short: true })} – ${thaiDate(r.end, { short: true })})`;
+  return r;
+}
+// รอบตั้งแต่ข่าวเก่าสุดถึงรอบปัจจุบัน (ใหม่ก่อน)
+function roundsList() {
+  const dates = S.list.map(n => n.eventDate).filter(Boolean).sort();
+  const out = [];
+  let r = roundOf(todayISO());
+  const first = roundOf(dates[0] || todayISO());
+  for (let i = 0; i < 40; i++) {
+    out.push(r);
+    if (r.key === first.key) break;
+    r = r.no === 2 ? mkRound(1, r.y) : mkRound(2, r.y - 1);
+  }
+  return out;
+}
+const monthKey = iso => (iso || '').slice(0, 7);
+const monthLabel = k => { const [y, m] = k.split('-').map(Number); return y ? `${MONTHS[m - 1]} ${y + 543}` : 'ไม่ระบุวันที่'; };
+const canDelete = n => canEditAll() || n.owner === S.me.email;
+const ownerLabel = n => n.ownerName || (n.owner || '').split('@')[0];
 
 // ================= รายการข่าว =================
+S.lv = { sort: 'event', who: '', round: '', sel: null, closed: new Set() };
 async function showList() {
   show('vNews');
   const box = $('#newsList');
   box.innerHTML = '<p class="muted">กำลังโหลด…</p>';
+  await waitLeaving();
   try { S.list = await api.listNews(); } catch (e) { box.innerHTML = ''; toast(e.message, 'err'); return; }
+  drawFilters();
   drawList();
 }
-function drawList() {
+function drawFilters() {
+  const owners = [...new Map(S.list.map(n => [n.owner, ownerLabel(n)])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'th'));
+  $('#newsWho').innerHTML = `<option value="">ทุกคน</option><option value="${esc(S.me.email)}">ข่าวของฉัน</option>` +
+    (canEditAll() ? owners.filter(([e]) => e !== S.me.email).map(([e, n]) => `<option value="${esc(e)}">${esc(n)}</option>`).join('') : '');
+  $('#newsWho').value = S.lv.who;
+  $('#newsRound').innerHTML = '<option value="">ทุกช่วงเวลา</option>' + roundsList().map(r => `<option value="${r.key}">${esc(r.label)}</option>`).join('');
+  $('#newsRound').value = S.lv.round;
+  $('#newsSort').value = S.lv.sort;
+}
+function filteredNews() {
   const q = ($('#newsSearch').value || '').trim();
   const st = $('#newsFilter').value;
-  const L = S.list.filter(n => (!q || (n.title || '').includes(q)) && (!st || n.status === st));
-  $('#newsList').innerHTML = L.length ? L.map(n => `
-    <a class="ncard" href="#news-${esc(n.id)}">
-      <div class="nth">${n.thumb ? `<img src="${esc(n.thumb)}" alt="">` : svg('photos')}</div>
-      <div class="nbd"><b>${esc(n.title || 'ไม่มีชื่อ')}</b>
-      <span>${esc(thaiDate(n.eventDate, { prefix: false }) || '')}</span>
-      <span class="st st-${STATUSES.indexOf(n.status)}">${esc(n.status || 'ร่าง')}</span></div>
-    </a>`).join('') : `<div class="empty"><b>${S.list.length ? 'ไม่พบข่าวที่ค้นหา' : 'ยังไม่มีข่าว'}</b><p>กด “สร้างข่าวใหม่” เพื่อเริ่ม แนบหนังสือเชิญ กำหนดการ และรูปจากมือถือได้เลย</p></div>`;
+  const r = S.lv.round ? roundsList().find(x => x.key === S.lv.round) : null;
+  return S.list.filter(n => (!q || (n.title || '').includes(q) || ownerLabel(n).includes(q)) && (!st || (n.status || 'ร่าง') === st)
+    && (!S.lv.who || n.owner === S.lv.who) && (!r || (n.eventDate >= r.start && n.eventDate <= r.end)));
+}
+function drawList() {
+  const L = filteredNews();
+  const byEvent = S.lv.sort === 'event';
+  const keyOf = n => byEvent ? (n.eventDate || '') : (n.updated || '').slice(0, 10);
+  L.sort((a, b) => keyOf(b).localeCompare(keyOf(a)) || String(b.updated).localeCompare(String(a.updated)));
+  const groups = [];
+  L.forEach(n => { const k = monthKey(keyOf(n)); let g = groups[groups.length - 1]; if (!g || g.k !== k) groups.push(g = { k, items: [] }); g.items.push(n); });
+  const sel = S.lv.sel;
+  $('#newsCount').textContent = L.length ? `${L.length} ข่าว` : '';
+  $('#newsList').innerHTML = L.length ? groups.map(g => `
+    <section class="mgroup ${S.lv.closed.has(g.k) ? 'closed' : ''}" data-k="${g.k}">
+      <button class="mhead" data-tg="${g.k}"><span class="chev">▾</span><b>${esc(monthLabel(g.k))}</b><span class="muted">${g.items.length} ข่าว</span></button>
+      <div class="nlist">${g.items.map(n => `
+      <div class="ncard ${sel && sel.has(n.id) ? 'picked' : ''}" data-id="${esc(n.id)}">
+        ${sel ? `<span class="pick">${sel.has(n.id) ? '✓' : ''}</span>` : ''}
+        <a class="nmain" href="#news-${esc(n.id)}">
+          <div class="nth">${n.thumb ? `<img src="${esc(n.thumb)}" alt="" loading="lazy">` : svg('photos')}</div>
+          <div class="nbd"><b>${esc(n.title || 'ไม่มีชื่อ')}</b>
+          <span>${esc(thaiDate(n.eventDate, { short: true }) || 'ไม่ระบุวันที่')}${n.owner !== S.me.email ? ' · ' + esc(ownerLabel(n)) : ''}</span>
+          <span class="st st-${STATUSES.indexOf(n.status)}">${esc(n.status || 'ร่าง')}</span></div>
+        </a>
+        ${sel ? '' : `<button class="nmore" data-more="${esc(n.id)}" aria-label="ตัวเลือกเพิ่มเติม">⋯</button>`}
+      </div>`).join('')}</div>
+    </section>`).join('')
+    : `<div class="empty"><b>${S.list.length ? 'ไม่พบข่าวตามที่กรอง' : 'ยังไม่มีข่าว'}</b><p>กด “สร้างข่าวใหม่” เพื่อเริ่ม แนบหนังสือเชิญ กำหนดการ และรูปจากมือถือได้เลย</p></div>`;
+  $('#selBar').hidden = !sel;
+  if (sel) $('#selInfo').textContent = `เลือก ${sel.size} ข่าว`;
+  $('#btnSel').textContent = sel ? 'เสร็จ' : 'เลือกหลายข่าว';
+}
+$('#newsList').addEventListener('click', async e => {
+  const tg = e.target.closest('[data-tg]');
+  if (tg) { const k = tg.dataset.tg; S.lv.closed.has(k) ? S.lv.closed.delete(k) : S.lv.closed.add(k); tg.parentElement.classList.toggle('closed'); return; }
+  const card = e.target.closest('.ncard');
+  if (S.lv.sel && card) {
+    e.preventDefault();
+    const n = S.list.find(x => x.id === card.dataset.id);
+    if (!canDelete(n)) return toast('เลือกได้เฉพาะข่าวของตัวเอง', 'err');
+    S.lv.sel.has(n.id) ? S.lv.sel.delete(n.id) : S.lv.sel.add(n.id);
+    return drawList();
+  }
+  const more = e.target.closest('[data-more]');
+  if (more) { e.preventDefault(); newsMenu(more, S.list.find(x => x.id === more.dataset.more)); }
+});
+function newsMenu(btn, n) {
+  document.querySelector('.ctxmenu')?.remove();
+  const m = document.createElement('div');
+  m.className = 'ctxmenu';
+  m.innerHTML = `<button data-a="open"><span>เปิดแก้ไข</span></button><button data-a="dup"><span>ทำสำเนาข่าว</span></button>` +
+    (canDelete(n) ? '<hr><button data-a="del" class="dng"><span>ลบข่าว</span></button>' : '');
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect(), mr = m.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.right - mr.width, innerWidth - mr.width - 8)) + 'px';
+  m.style.top = (r.bottom + mr.height + 8 > innerHeight ? r.top - mr.height - 4 : r.bottom + 4) + 'px';
+  const close = () => { m.remove(); document.removeEventListener('pointerdown', out); };
+  const out = ev => { if (!m.contains(ev.target)) close(); };
+  setTimeout(() => document.addEventListener('pointerdown', out), 0);
+  m.onclick = async ev => {
+    const a = ev.target.closest('button')?.dataset.a; if (!a) return;
+    close();
+    if (a === 'open') location.hash = 'news-' + n.id;
+    if (a === 'dup') {
+      const title = await promptBox('ชื่อข่าวสำเนา', n.title + ' (สำเนา)'); if (!title) return;
+      try { toast('กำลังทำสำเนา…'); const r = await api.duplicateNews({ id: n.id, title }); location.hash = 'news-' + r.id; } catch (err) { toast(err.message, 'err'); }
+    }
+    if (a === 'del') deleteNewsList([n.id]);
+  };
+}
+async function deleteNewsList(ids) {
+  if (!ids.length) return;
+  const names = ids.map(id => S.list.find(x => x.id === id)?.title || '').slice(0, 3).map(t => `“${t}”`).join(', ');
+  if (!await confirmBox(ids.length > 1 ? `ลบ ${ids.length} ข่าว? (${names}${ids.length > 3 ? ' …' : ''}) กู้คืนได้จากถังขยะ Google Drive ภายใน 30 วัน` : `ลบข่าว ${names}? กู้คืนได้จากถังขยะ Google Drive ภายใน 30 วัน`, 'ลบ')) return;
+  let ok = 0;
+  for (const id of ids) { try { await api.deleteNews(id); ok++; S.list = S.list.filter(x => x.id !== id); } catch (err) { toast(err.message, 'err'); } }
+  if (S.lv.sel) S.lv.sel = null;
+  toast(`ลบแล้ว ${ok} ข่าว`);
+  drawFilters(); drawList();
 }
 $('#newsSearch').addEventListener('input', debounce(drawList, 200));
 $('#newsFilter').addEventListener('change', drawList);
+$('#newsWho').addEventListener('change', e => { S.lv.who = e.target.value; drawList(); });
+$('#newsRound').addEventListener('change', e => { S.lv.round = e.target.value; drawList(); });
+$('#newsSort').addEventListener('change', e => { S.lv.sort = e.target.value; drawList(); });
+$('#btnSel').addEventListener('click', () => { S.lv.sel = S.lv.sel ? null : new Set(); drawList(); });
+$('#selAll').addEventListener('click', () => { filteredNews().filter(canDelete).forEach(n => S.lv.sel.add(n.id)); drawList(); });
+$('#selDel').addEventListener('click', () => deleteNewsList([...S.lv.sel]));
+$('#selCancel').addEventListener('click', () => { S.lv.sel = null; drawList(); });
+
 $('#btnNew').addEventListener('click', async () => {
   const title = await promptBox('ชื่อข่าว', '');
   if (title == null) return;
@@ -146,16 +272,20 @@ let editor;
 const save = debounce(() => doSave(), 1500);
 function markDirty() { if (!S.news) return; S.dirty = true; $('#saveState').textContent = 'ยังไม่บันทึก…'; save(); }
 async function doSave() {
-  if (!S.news || S.saving) { if (S.saving) save(); return; }
-  S.saving = true; S.dirty = false;
-  $('#saveState').textContent = 'กำลังบันทึก…';
-  try { await api.saveNews(S.news); $('#saveState').textContent = 'บันทึกแล้ว'; }
-  catch (e) { $('#saveState').textContent = 'บันทึกไม่สำเร็จ'; S.dirty = true; toast(e.message, 'err'); }
-  S.saving = false;
+  const doc = S.news; if (!doc) return;
+  // รอการบันทึกรอบก่อนให้เสร็จ แล้วบันทึกฉบับล่าสุดต่อ (ไม่ให้การแก้ไขสุดท้ายหาย)
+  while (S.saving) { try { await S.saving; } catch (e) { } }
+  if (S.news === doc) { S.dirty = false; $('#saveState').textContent = 'กำลังบันทึก…'; }
+  S.saving = api.saveNews(doc);
+  try { await S.saving; if (S.news === doc && !S.dirty) $('#saveState').textContent = 'บันทึกแล้ว'; }
+  catch (e) { if (S.news === doc) { $('#saveState').textContent = 'บันทึกไม่สำเร็จ'; S.dirty = true; } toast(e.message, 'err'); }
+  finally { S.saving = null; }
 }
 window.addEventListener('beforeunload', e => { if (S.dirty) { doSave(); e.preventDefault(); e.returnValue = ''; } });
 
-function leaveNews() { if (S.dirty) doSave(); S.news = null; }
+// ออกจากหน้าข่าว: บันทึกครั้งสุดท้าย แล้วให้หน้ารายการรอบันทึกเสร็จก่อนโหลด (กันรายการแสดงข้อมูลเก่า)
+function leaveNews() { if (S.dirty) S.leaving = doSave(); S.news = null; }
+async function waitLeaving() { if (S.leaving) { try { await S.leaving; } catch (e) { } S.leaving = null; } }
 
 async function openNews(id) {
   show('vEdit');
@@ -230,13 +360,22 @@ addEventListener('drop', e => { if ([...e.dataTransfer.types].includes('Files'))
 // วางรูปจากภายนอก (ไฟล์ในเครื่อง / คลิปบอร์ด) ลงช่องรูป หรือสร้างช่องใหม่ตรงจุดที่ปล่อย
 async function placeFiles(files, slot, pt) {
   if (!S.news) return;
-  const imgs = files.filter(f => /^image\/(jpeg|png|gif|bmp|heic|heif)$/i.test(f.type) || /^image\//.test(f.type));
-  if (!imgs.length) return toast('รองรับเฉพาะไฟล์รูป', 'err');
+  const heic = files.filter(f => /\.(heic|heif)$/i.test(f.name) || /hei[cf]/i.test(f.type));
+  const imgs = files.filter(f => /^image\//.test(f.type) && !heic.includes(f));
+  if (heic.length && !imgs.length) return toast('ไฟล์ HEIC จาก iPhone เปิดในเบราว์เซอร์ไม่ได้ — แปลงเป็น JPG ก่อน หรือส่งรูปผ่าน LINE/อีเมลแล้วบันทึกใหม่', 'err');
+  if (!imgs.length) return toast('รองรับเฉพาะไฟล์รูป JPG หรือ PNG', 'err');
   toast(imgs.length > 1 ? `กำลังอัปโหลด ${imgs.length} รูป…` : 'กำลังอัปโหลดรูป…');
   const ps = await uploadPhotos(imgs);
   if (!ps.length) return;
-  if (slot) assignPhoto(slot, ps[0].id); else editor.addImageAt(pt, ps[0]);
-  toast(ps.length > 1 ? `ใส่รูปแรกแล้ว อีก ${ps.length - 1} รูปอยู่ในแผง “รูปภาพ”` : 'ใส่รูปแล้ว');
+  // ช่องเป้าหมาย: ช่องที่ปล่อย แล้วตามด้วยช่องรูปที่ยังว่างตามลำดับ
+  const d = curDesign();
+  const empty = d.elements.filter(e => e.type === 'image' && !e.img && !e.src && !e.deco && e.bind !== 'logo' && !e.hidden && e.id !== slot).map(e => e.id);
+  const targets = (slot ? [slot] : []).concat(empty);
+  let n = 0;
+  ps.forEach((p, i) => { if (targets[i]) { assignPhoto(targets[i], p.id); n++; } });
+  if (!n) { editor.addImageAt(pt, ps[0]); n = 1; }
+  const left = ps.length - n;
+  toast(left > 0 ? `ใส่รูปแล้ว ${n} ช่อง อีก ${left} รูปอยู่ในแผง “รูปภาพ”` : `ใส่รูปแล้ว ${n} ช่อง`);
 }
 async function placeUrl(url, slot, pt) {
   try {
@@ -361,7 +500,7 @@ function fillAll() {
   editor.render(); markDirty();
 }
 async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); toast('คัดลอกแล้ว'); } catch (e) { toast('คัดลอกไม่ได้ เลือกข้อความแล้วคัดลอกเอง', 'err'); }
+  try { await navigator.clipboard.writeText(t); toast('คัดลอกแล้ว'); return true; } catch (e) { toast('คัดลอกไม่ได้ เลือกข้อความแล้วคัดลอกเอง', 'err'); return false; }
 }
 
 // ---------- แผง: รูปภาพ ----------
@@ -418,9 +557,11 @@ async function uploadPhotos(files) {
   for (const f of files) {
     i++; if (prog) prog.textContent = `กำลังอัปโหลด ${i}/${files.length}…`;
     try {
-      const c = await compressImage(f);
+      const c = await compressImage(f, 1600, 0.9, { orig: true });
       const r = await api.uploadImage({ newsId: S.news.id, name: f.name, dataUrl: c.dataUrl, kind: 'photo' });
       const ph = { id: r.id, thumb: c.thumb, w: c.w, h: c.h, sharp: c.sharp, name: f.name };
+      // ต้นฉบับความละเอียดสูง ใช้ตอนส่งออกเท่านั้น
+      if (c.orig) { try { if (prog) prog.textContent = `กำลังอัปโหลดต้นฉบับ ${i}/${files.length}…`; ph.orig = (await api.uploadOriginal({ newsId: S.news.id, name: f.name, dataUrl: c.orig.dataUrl, kind: 'photo' })).id; } catch (e) { /* ใช้ชุดแก้ไขแทน */ } }
       S.news.photos.push(ph); out.push(ph);
       if (!S.news.listThumb) S.news.listThumb = await smallThumb(c.thumb);
       markDirty();
@@ -507,7 +648,8 @@ function panelExport(box) {
   <div class="form">
     <label>หน้าที่ส่งออก<select id="exWhich">${S.news.designs.map((d, i) => `<option value="${i}" ${i === S.di ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}<option value="all">ทุกหน้า</option></select></label>
     <label>ชนิดไฟล์<select id="exFmt"><option value="jpg" selected>JPEG (.jpg) — โพสต์ Facebook / เว็บไซต์</option><option value="png">PNG (.png) — คมชัดสูงสุด ไฟล์ใหญ่</option><option value="pdf">PDF (สำหรับพิมพ์)</option></select></label>
-    <label>ความละเอียด<select id="exQ"><option value="std">มาตรฐาน (โพสต์ออนไลน์)</option><option value="hi">สูง (พิมพ์ A4 300 dpi)</option></select></label>
+    <label>ความละเอียด<select id="exQ"><option value="std">มาตรฐาน — คมชัด ซูมดูรายละเอียดได้ (หน้าข่าว 2480 px)</option><option value="hi">สูงสุด — สำหรับสั่งพิมพ์ใหญ่ (ใช้บนคอมพิวเตอร์)</option></select></label>
+    <p class="muted small">ข้อความที่มีตัวหนังสือเยอะ เลือก PNG จะคมกว่า · รูปที่อัปโหลดก่อนอัปเดตนี้ถูกย่อไว้แล้ว ถ้าต้องการคมที่สุดให้อัปโหลดรูปนั้นใหม่</p>
     ${DEMO ? '' : '<label class="ck"><input type="checkbox" id="exDrive" checked> บันทึกสำเนาลง Google Drive</label>'}
   </div>
   <button class="btn primary wide" id="btnExport">ส่งออก</button>
@@ -543,24 +685,35 @@ function panelExport(box) {
   };
 }
 
-async function exportDesign(design, fmt, hi) {
+// ส่งออก: ใช้รูปต้นฉบับความละเอียดสูง (ถ้ามี) และขนาดตามที่เลือก
+// std = หน้าข่าวกว้าง 2480 px (A4 300 dpi) / ภาพปก 3000 px · hi = 3508 / 4000 px (เฉพาะคอมพิวเตอร์)
+// width = กำหนดความกว้างเอง (ใช้ทำโปสเตอร์รายงาน)
+async function exportDesign(design, fmt, hi, { width, photos } = {}) {
   const ids = new Set();
   design.elements.forEach(e => e.img?.id && ids.add(e.img.id)); design.bg?.imgId && ids.add(design.bg.imgId);
+  const origOf = new Map((photos || S.news?.photos || []).filter(p => p.orig).map(p => [p.id, p.orig]));
+  const useOrig = !width;
   await Promise.all([...ids].map(id => api.getImage(id).catch(() => null)));
+  const origLoaded = [];
+  if (useOrig) await Promise.all([...ids].filter(id => origOf.has(id)).map(async id => { const o = origOf.get(id); if (await api.getImage(o, false).catch(() => null)) origLoaded.push(o); }));
+  const getImg = id => (useOrig && origOf.has(id) && api.peekImage(origOf.get(id))) || api.peekImage(id);
   await ensureFonts(fontsInDesign(design));
   const host = document.createElement('div');
   host.className = 'exhost';
-  const page = renderDesign(design, { edit: false, getImg: id => api.peekImage(id) });
+  const page = renderDesign(design, { edit: false, getImg });
   host.appendChild(page); document.body.appendChild(host);
   try {
     await document.fonts.ready;
+    await Promise.all([...page.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null));
     fitTexts(page, design);
-    const target = design.kind === 'cover' ? (hi ? 2000 : 1500) : (hi ? 2480 : 1500);
-    let scale = target / design.w;
     const small = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 900;
-    if (small) scale = Math.min(scale, design.kind === 'cover' ? 1.34 : 1.6);
+    const cover = design.kind === 'cover';
+    let target = width || (cover ? (hi ? 4000 : 3000) : (hi ? 3508 : 2480));
+    // มือถือ: จำกัดพื้นที่ภาพไม่เกิน ~12 ล้านพิกเซล กันเบราว์เซอร์ค้าง
+    if (small) target = Math.min(target, Math.floor(Math.sqrt(12e6 * design.w / design.h)));
+    const scale = target / design.w;
     const ms = window.modernScreenshot;
-    const opts = { scale, width: design.w, height: design.h, backgroundColor: '#ffffff', quality: 0.92 };
+    const opts = { scale, width: design.w, height: design.h, backgroundColor: '#ffffff', quality: width ? 0.88 : 0.95 };
     const w = Math.round(design.w * scale), h = Math.round(design.h * scale);
     if (fmt === 'png') { const d = await ms.domToPng(page, opts); return { dataUrl: d, preview: d, w, h }; }
     const jpg = await ms.domToJpeg(page, opts);
@@ -577,7 +730,7 @@ async function exportDesign(design, fmt, hi) {
       pdf.addImage(jpg, 'JPEG', 0, 0, design.w, design.h);
     }
     return { dataUrl: pdf.output('datauristring'), preview: jpg, w, h };
-  } finally { host.remove(); }
+  } finally { host.remove(); origLoaded.forEach(id => api.forgetImage(id)); }
 }
 
 // ---------- แผงคุณสมบัติ ----------
@@ -701,7 +854,7 @@ function pageProps(box) {
   box.querySelectorAll('[data-ci="bgc"]').forEach(i => i.onchange = () => editor.updatePage(p => { p.bg = { ...p.bg, color: i.value }; delete p.bg.grad; }));
   $('#bgIn').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { const c = await compressImage(f, 2600, 0.88); const r = await api.uploadImage({ newsId: S.news.id, name: f.name, dataUrl: c.dataUrl, kind: 'bg' }); editor.updatePage(p => { p.bg = { ...p.bg, imgId: r.id }; }); }
+    try { const c = await compressImage(f, 4000, 0.93); const r = await api.uploadImage({ newsId: S.news.id, name: f.name, dataUrl: c.dataUrl, kind: 'bg' }); editor.updatePage(p => { p.bg = { ...p.bg, imgId: r.id }; }); }
     catch (err) { toast(err.message, 'err'); }
   };
   const bd = $('#bgDel'); if (bd) bd.onclick = () => editor.updatePage(p => { delete p.bg.imgId; });
@@ -833,7 +986,7 @@ async function hasAlpha(dataUrl) {
 async function templateFromImage(file) {
   try {
     const isPng = file.type === 'image/png';
-    const dataUrl = isPng ? await pngResize(file, 2400) : (await compressImage(file, 2400, 0.9)).dataUrl;
+    const dataUrl = isPng ? await pngResize(file, 3200) : (await compressImage(file, 3200, 0.93)).dataUrl;
     const info = await hasAlpha(dataUrl);
     const land = info.w > info.h;
     const wrap = document.createElement('div');
@@ -888,6 +1041,179 @@ function drawRules() {
   }
 }
 
+// ================= สถิติและรายงานแนบประเมินผลงาน =================
+S.sv = { round: '', start: '', end: '', who: '', pubOnly: true };
+async function showStats() {
+  show('vStats');
+  const box = $('#statsView');
+  box.innerHTML = '<p class="muted">กำลังโหลด…</p>';
+  await waitLeaving();
+  try { S.list = await api.listNews(); } catch (e) { box.innerHTML = ''; toast(e.message, 'err'); return; }
+  if (!canEditAll()) S.sv.who = S.me.email;
+  if (!S.sv.round) S.sv.round = roundOf(todayISO()).key;
+  drawStats();
+}
+function statRange() {
+  if (S.sv.round === 'custom') return { start: S.sv.start || todayISO(), end: S.sv.end || todayISO(), label: `${thaiDate(S.sv.start, { short: true })} – ${thaiDate(S.sv.end, { short: true })}` };
+  return roundsList().find(r => r.key === S.sv.round) || roundOf(todayISO());
+}
+function statNews(pubOnly) {
+  const r = statRange();
+  return S.list.filter(n => n.eventDate && n.eventDate >= r.start && n.eventDate <= r.end && (!S.sv.who || n.owner === S.sv.who) && (!pubOnly || n.status === 'เผยแพร่แล้ว'))
+    .sort((a, b) => a.eventDate.localeCompare(b.eventDate));
+}
+function drawStats() {
+  const box = $('#statsView');
+  const r = statRange();
+  const all = statNews(false), rep = statNews(S.sv.pubOnly);
+  const cnt = st => all.filter(n => (n.status || 'ร่าง') === st).length;
+  // เดือนในช่วง
+  const months = [];
+  for (let d = new Date(r.start + 'T00:00:00'); d <= new Date(r.end + 'T00:00:00') && months.length < 24; d.setMonth(d.getMonth() + 1)) months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  const mc = months.map(k => ({ k, all: all.filter(n => monthKey(n.eventDate) === k).length, pub: all.filter(n => monthKey(n.eventDate) === k && n.status === 'เผยแพร่แล้ว').length }));
+  const mx = Math.max(1, ...mc.map(m => m.all));
+  const people = {};
+  all.forEach(n => { const p = people[n.owner] = people[n.owner] || { name: ownerLabel(n), email: n.owner, total: 0, pub: 0, last: '' }; p.total++; if (n.status === 'เผยแพร่แล้ว') p.pub++; if (n.eventDate > p.last) p.last = n.eventDate; });
+  const plist = Object.values(people).sort((a, b) => b.total - a.total);
+  const owners = [...new Map(S.list.map(n => [n.owner, ownerLabel(n)])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'th'));
+  box.innerHTML = `
+  <div class="hhead"><div><h1>สถิติและรายงาน</h1><p class="muted">นับตามวันจัดงาน · รอบประเมิน 1 มี.ค.–31 ส.ค. และ 1 ก.ย.–ปลาย ก.พ.</p></div></div>
+  <div class="filters wrap">
+    <select class="inp" id="stRound">${roundsList().map(x => `<option value="${x.key}">${esc(x.label)}</option>`).join('')}<option value="custom">กำหนดช่วงวันที่เอง…</option></select>
+    ${S.sv.round === 'custom' ? `<input class="inp" type="date" id="stStart" value="${esc(S.sv.start)}"><input class="inp" type="date" id="stEnd" value="${esc(S.sv.end)}">` : ''}
+    ${canEditAll() ? `<select class="inp" id="stWho"><option value="">ทั้งหน่วยงาน</option>${owners.map(([e, n]) => `<option value="${esc(e)}">${esc(n)}</option>`).join('')}</select>` : `<span class="chip">${esc(S.me.name || S.me.email)}</span>`}
+  </div>
+  <div class="kpis">
+    <div class="kpi"><span>ข่าวทั้งหมด</span><b>${all.length}</b></div>
+    <div class="kpi ok"><span>เผยแพร่แล้ว</span><b>${cnt('เผยแพร่แล้ว')}</b></div>
+    <div class="kpi"><span>รอตรวจ / อนุมัติ</span><b>${cnt('รอตรวจ') + cnt('อนุมัติ')}</b></div>
+    <div class="kpi"><span>ร่าง</span><b>${cnt('ร่าง')}</b></div>
+  </div>
+  <div class="sec"><div class="sech"><h2>จำนวนข่าวรายเดือน</h2><p class="muted small"><i class="lg all"></i>ทั้งหมด <i class="lg pub"></i>เผยแพร่แล้ว</p></div>
+    <div class="bars">${mc.map(m => `<div class="bar" title="${esc(monthLabel(m.k))}: ${m.all} ข่าว (เผยแพร่ ${m.pub})"><span class="v">${m.all || ''}</span><div class="col"><i class="a" style="height:${m.all / mx * 100}%"></i><i class="p" style="height:${m.pub / mx * 100}%"></i></div><span class="m">${MONTHS_S[+m.k.slice(5) - 1]}</span></div>`).join('')}</div>
+  </div>
+  ${canEditAll() && !S.sv.who ? `<div class="sec"><div class="sech"><h2>รายบุคคล</h2></div><div class="scroll"><table class="rules"><thead><tr><th>ผู้เขียน</th><th class="n">ข่าว</th><th class="n">เผยแพร่แล้ว</th><th>ข่าวล่าสุด</th><th></th></tr></thead><tbody>
+    ${plist.map(p => `<tr><td>${esc(p.name)}<br><small class="muted">${esc(p.email)}</small></td><td class="n">${p.total}</td><td class="n">${p.pub}</td><td>${esc(thaiDate(p.last, { short: true }))}</td><td><button class="btn sm" data-who="${esc(p.email)}">ดูรายงาน</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มีข่าวในช่วงนี้</td></tr>'}
+  </tbody></table></div></div>` : ''}
+  <div class="sec"><div class="sech"><h2>รายงานแนบประเมินผลงาน</h2><p class="muted">${esc(S.sv.who ? owners.find(o => o[0] === S.sv.who)?.[1] || S.me.name || '' : 'ทั้งหน่วยงาน')} · ${esc(r.label)}</p></div>
+    <label class="ck"><input type="checkbox" id="stPub" ${S.sv.pubOnly ? 'checked' : ''}> นับเฉพาะข่าว “เผยแพร่แล้ว” (${statNews(true).length} ข่าว) — เอาออกเพื่อรวมทุกสถานะ (${all.length} ข่าว)</label>
+    <div class="row2 wrap">
+      <button class="btn" id="stCopy">คัดลอกตาราง (วางใน Sheets / Excel)</button>
+      <button class="btn primary" id="stSheet">สร้าง Google Sheet</button>
+      <button class="btn" id="stPoster">โปสเตอร์รวม 9 ข่าวต่อหน้า (PDF)</button>
+    </div>
+    <div id="stOut" class="exout"></div>
+    <div class="scroll"><table class="rules"><thead><tr><th class="n">#</th><th>วันที่จัดงาน</th><th>ชื่อข่าว</th>${S.sv.who ? '' : '<th>ผู้เขียน</th>'}<th>สถานะ</th></tr></thead><tbody>
+    ${rep.map((n, i) => `<tr><td class="n">${i + 1}</td><td>${esc(thaiDate(n.eventDate, { short: true }))}</td><td><a href="#news-${esc(n.id)}">${esc(n.title)}</a></td>${S.sv.who ? '' : `<td>${esc(ownerLabel(n))}</td>`}<td><span class="st st-${STATUSES.indexOf(n.status)}">${esc(n.status || 'ร่าง')}</span></td></tr>`).join('') || `<tr><td colspan="5" class="muted">ไม่มีข่าวในช่วงนี้${S.sv.pubOnly ? ' ที่เผยแพร่แล้ว' : ''}</td></tr>`}
+    </tbody></table></div>
+  </div>`;
+  $('#stRound').value = S.sv.round;
+  $('#stRound').onchange = e => { S.sv.round = e.target.value; if (S.sv.round === 'custom' && !S.sv.start) { const c = roundOf(todayISO()); S.sv.start = c.start; S.sv.end = c.end; } drawStats(); };
+  const ss = $('#stStart'), se = $('#stEnd');
+  if (ss) { ss.onchange = () => { S.sv.start = ss.value; drawStats(); }; se.onchange = () => { S.sv.end = se.value; drawStats(); }; }
+  const sw = $('#stWho'); if (sw) { sw.value = S.sv.who; sw.onchange = () => { S.sv.who = sw.value; drawStats(); }; }
+  box.querySelectorAll('[data-who]').forEach(b => b.onclick = () => { S.sv.who = b.dataset.who; drawStats(); });
+  $('#stPub').onchange = e => { S.sv.pubOnly = e.target.checked; drawStats(); };
+  $('#stCopy').onclick = () => {
+    const head = ['ลำดับ', 'วันที่จัดงาน', 'ชื่อข่าว', 'ผู้เขียน', 'สถานะ'];
+    const tsv = [head].concat(rep.map((n, i) => [i + 1, thaiDate(n.eventDate, { prefix: false }), n.title, ownerLabel(n), n.status || 'ร่าง']))
+      .map(row => row.map(c => String(c).replace(/[\t\n\r]+/g, ' ')).join('\t')).join('\n');
+    copyText(tsv).then(ok => ok && toast(`คัดลอก ${rep.length} แถวแล้ว — เปิด Google Sheets หรือ Excel แล้วกด Ctrl+V`));
+  };
+  $('#stSheet').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'กำลังสร้าง…';
+    try {
+      const res = await api.createReport({ start: r.start, end: r.end, label: r.label, owner: S.sv.who, statuses: S.sv.pubOnly ? ['เผยแพร่แล้ว'] : [] });
+      const out = $('#stOut');
+      out.innerHTML = `<div class="exitem"><div class="pdfic xl">XLS</div><div><b>สร้างรายงานแล้ว ${res.count} ข่าว</b><span class="muted small">เก็บไว้ในโฟลเดอร์ “รายงาน” ใน Google Drive</span><div class="row2"><a class="btn sm primary" href="${esc(res.url)}" target="_blank" rel="noopener">เปิด Google Sheet</a><button class="btn sm" id="stXlsx">ดาวน์โหลด Excel</button></div></div></div>`;
+      $('#stXlsx').onclick = async ev => {
+        const x = ev.currentTarget; x.disabled = true; x.textContent = 'กำลังแปลง…';
+        try { downloadDataURL(await api.reportXlsx(res.id), `รายงานข่าว ${safeName(r.label)}.xlsx`); } catch (err) { toast(err.message, 'err'); }
+        x.disabled = false; x.textContent = 'ดาวน์โหลด Excel';
+      };
+    } catch (err) { toast(err.message, 'err'); }
+    b.disabled = false; b.textContent = 'สร้าง Google Sheet';
+  };
+  $('#stPoster').onclick = e => posterReport(e.currentTarget, rep, r);
+}
+
+// ภาพโปสเตอร์ของข่าว: ใช้ไฟล์ที่เก็บไว้ ถ้าไม่มีหรือข่าวถูกแก้หลังจากนั้นจะวาดใหม่แล้วเก็บไว้
+async function posterOf(n) {
+  if (n.posterId && n.posterAt && n.posterAt >= n.updated) {
+    const d = await api.getImage(n.posterId, false).catch(() => null);
+    if (d) { api.forgetImage(n.posterId); return d; }
+  }
+  const doc = await api.getNews(n.id);
+  if (!doc) return null;
+  doc.facts = doc.facts || {}; doc.texts = doc.texts || {}; doc.photos = doc.photos || [];
+  setupDesigns(doc);
+  const design = doc.designs.find(d => d.kind !== 'cover') || doc.designs[0];
+  if (!design) return null;
+  const r = await exportDesign(design, 'jpg', false, { width: 1200, photos: doc.photos });
+  if (canDelete(n)) api.savePoster({ newsId: n.id, dataUrl: r.dataUrl }).then(x => { n.posterId = x.id; n.posterAt = x.at; }).catch(() => {});
+  return r.dataUrl;
+}
+async function posterReport(btn, list, range) {
+  if (!list.length) return toast('ไม่มีข่าวในรายงาน', 'err');
+  const label0 = btn.textContent; btn.disabled = true;
+  try {
+    loadGoogleFont('Sarabun'); await document.fonts.load('600 28px Sarabun'); await document.fonts.load('400 22px Sarabun');
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    // หน้า A4 ที่ 150 dpi วาดบน canvas (รองรับภาษาไทย) แล้วใส่ลง PDF
+    const W = 1240, H = 1754, M = 60, HEAD = 96, COLS = 3, ROWS = 3, GAP = 24, CAP = 64;
+    const cw = (W - M * 2 - GAP * (COLS - 1)) / COLS, ch = (H - M * 2 - HEAD - GAP * (ROWS - 1)) / ROWS, ih = ch - CAP;
+    const who = S.sv.who ? ownerLabel(list[0]) : 'ทั้งหน่วยงาน';
+    const pages = Math.ceil(list.length / 9);
+    const imgs = [];
+    for (let i = 0; i < list.length; i++) {
+      btn.textContent = `กำลังเตรียมโปสเตอร์ ${i + 1}/${list.length}…`;
+      let src = null; try { src = await posterOf(list[i]); } catch (e) { console.warn(e); }
+      imgs.push(src ? await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; }) : null);
+    }
+    for (let p = 0; p < pages; p++) {
+      btn.textContent = `กำลังจัดหน้า ${p + 1}/${pages}…`;
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+      x.fillStyle = '#1b1d21'; x.font = "600 30px Sarabun"; x.textBaseline = 'top';
+      x.fillText(`ผลงานข่าวประชาสัมพันธ์ — ${who}`, M, M);
+      x.fillStyle = '#6b6f76'; x.font = "400 22px Sarabun";
+      x.fillText(`${range.label} · ${list.length} ข่าว · หน้า ${p + 1}/${pages}`, M, M + 42);
+      x.fillStyle = '#f26b1d'; x.fillRect(M, M + HEAD - 18, W - M * 2, 4);
+      for (let k = 0; k < 9; k++) {
+        const i = p * 9 + k; if (i >= list.length) break;
+        const cx = M + (k % COLS) * (cw + GAP), cy = M + HEAD + Math.floor(k / COLS) * (ch + GAP);
+        x.fillStyle = '#f4f5f7'; x.fillRect(cx, cy, cw, ih);
+        const im = imgs[i];
+        if (im) {
+          const s = Math.min(cw / im.width, ih / im.height), w = im.width * s, h = im.height * s;
+          x.imageSmoothingQuality = 'high';
+          x.drawImage(im, cx + (cw - w) / 2, cy + (ih - h) / 2, w, h);
+        } else { x.fillStyle = '#9aa0a8'; x.font = "400 20px Sarabun"; x.fillText('ยังไม่ได้จัดหน้า', cx + 20, cy + ih / 2 - 10); }
+        x.strokeStyle = '#d9dce1'; x.lineWidth = 1; x.strokeRect(cx + .5, cy + .5, cw - 1, ih - 1);
+        x.fillStyle = '#1b1d21'; x.font = "600 19px Sarabun";
+        x.fillText(fitLine(x, `${i + 1}. ${list[i].title}`, cw), cx, cy + ih + 8);
+        x.fillStyle = '#6b6f76'; x.font = "400 17px Sarabun";
+        x.fillText(fitLine(x, `${thaiDate(list[i].eventDate, { short: true })}${S.sv.who ? '' : ' · ' + ownerLabel(list[i])} · ${list[i].status || 'ร่าง'}`, cw), cx, cy + ih + 34);
+      }
+      if (p) pdf.addPage();
+      pdf.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297);
+    }
+    const name = `โปสเตอร์ข่าว ${safeName(who)} ${safeName(range.label)}`;
+    const data = pdf.output('datauristring');
+    downloadDataURL(data, name + '.pdf');
+    if (!DEMO) api.saveReportFile({ name, dataUrl: data }).then(() => toast('เก็บสำเนา PDF ไว้ในโฟลเดอร์ “รายงาน” ใน Drive แล้ว')).catch(() => {});
+    toast(`สร้าง PDF แล้ว ${pages} หน้า`);
+  } catch (err) { console.error(err); toast('สร้างโปสเตอร์รวมไม่สำเร็จ: ' + err.message, 'err'); }
+  btn.disabled = false; btn.textContent = label0;
+}
+function fitLine(ctx, t, max) {
+  if (ctx.measureText(t).width <= max) return t;
+  while (t.length > 1 && ctx.measureText(t + '…').width > max) t = t.slice(0, -1);
+  return t + '…';
+}
+
 // ================= ตั้งค่า =================
 async function saveSettings() { try { await api.saveSettings(S.settings); toast('บันทึกการตั้งค่าแล้ว'); } catch (e) { toast(e.message, 'err'); } }
 function showSettings() {
@@ -907,14 +1233,14 @@ function showSettings() {
     <label>แฮชแท็กท้ายโพสต์ Facebook<input class="inp" data-s="hashtags" value="${esc(st.hashtags || '')}" placeholder="#ราชมงคลอีสาน #ราชมงคลสุรินทร์" ${adm ? '' : 'disabled'}></label>
     <label>แนวทางเขียนข่าวเพิ่มเติม (ไม่บังคับ)<textarea class="inp" data-s="aiStyle" rows="3" placeholder="เช่น ใช้คำว่า “มหาวิทยาลัยเทคโนโลยีราชมงคลอีสาน วิทยาเขตสุรินทร์” เต็มในย่อหน้าแรก" ${adm ? '' : 'disabled'}>${esc(st.aiStyle || '')}</textarea></label>
   </div>
-  <div class="logo-row"><div class="logo-prev" id="logoPrev"></div>${adm ? '<label class="upl sm"><input type="file" id="logoIn" accept="image/png,image/jpeg"><span>อัปโหลดโลโก้ (PNG พื้นใส)</span></label>' : ''}</div>
+  <div class="logo-row"><div class="logo-prev" id="logoPrev"></div>${adm ? '<label class="upl sm"><input type="file" id="logoIn" accept="image/png,image/jpeg,image/svg+xml,.svg"><span>อัปโหลดโลโก้ (SVG หรือ PNG พื้นใส)</span></label>' : ''}</div>
   ${adm ? '<button class="btn primary" id="sSave">บันทึก</button>' : ''}</div>
   <div class="sec"><div class="sech"><h2>ฟอนต์ที่อัปโหลด</h2><p class="muted">TTF, OTF หรือ WOFF2 ที่มีตัวอักษรไทย ใช้เฉพาะฟอนต์ที่หน่วยงานมีสิทธิ์ใช้ เช่น ฟอนต์แห่งชาติ 13 ฟอนต์</p></div>
     <ul class="fontlist">${S.fonts.map(f => `<li><span style="font-family:'${esc(f.family)}'">${esc(f.family)} — ข่าวประชาสัมพันธ์ ๒๕๖๙</span><small class="muted">${f.loop ? 'มีหัว' : 'ไม่มีหัว'}</small></li>`).join('') || '<li class="muted">ยังไม่มี</li>'}</ul>
     ${canEditAll() ? `<div class="form grid2"><label>ไฟล์ฟอนต์<input class="inp" type="file" id="fFile" accept=".ttf,.otf,.woff,.woff2"></label><label>ชื่อที่แสดง<input class="inp" id="fName" placeholder="เช่น TH Sarabun New"></label>
     <label class="ck"><input type="checkbox" id="fLoop" checked> เป็นฟอนต์มีหัว</label><label class="ck"><input type="checkbox" id="fLic"> ยืนยันว่าหน่วยงานมีสิทธิ์ใช้ฟอนต์นี้</label></div><button class="btn" id="fUp">อัปโหลดฟอนต์</button>` : ''}
   </div>
-  <div class="sec"><div class="sech"><h2>บัญชี</h2></div>
+  <div class="sec"><div class="sech"><h2>บัญชี</h2><p class="muted small">เวอร์ชัน ${APP_VERSION}</p></div>
     <p>${esc(S.me.email)} · ${esc(roleName(S.me.role))}</p>
     <p class="muted small">${DEMO ? 'โหมดเดโม: ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น ตั้งค่า Apps Script ตาม README เพื่อใช้งานจริง' : 'เข้าสู่ระบบด้วยบัญชี Google'}</p>
   </div>
@@ -929,8 +1255,11 @@ function showSettings() {
   const li = $('#logoIn'); if (li) li.onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try {
-      const dataUrl = await pngResize(f, 800);
-      const r = await api.uploadImage({ newsId: null, name: 'logo.png', dataUrl, kind: 'logo' });
+      const svgLogo = f.type === 'image/svg+xml' || /\.svg$/i.test(f.name);
+      if (svgLogo && f.size > 2e6) throw new Error('ไฟล์ SVG ใหญ่เกิน 2 MB');
+      // SVG คมทุกขนาด / PNG เก็บได้ถึง 2000 px
+      const dataUrl = svgLogo ? 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(await f.text()))) : await pngResize(f, 2000);
+      const r = await api.uploadImage({ newsId: null, name: svgLogo ? 'logo.svg' : 'logo.png', dataUrl, kind: 'logo' });
       const im = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.src = dataUrl; });
       S.settings.logoId = r.id; S.settings.logo = { w: im.width, h: im.height };
       await saveSettings(); drawLogo();
@@ -982,9 +1311,7 @@ async function pngResize(file, max) {
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
     const r = Math.min(1, max / Math.max(img.width, img.height));
-    const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/png');
+    return resizeTo(img, Math.round(img.width * r), Math.round(img.height * r)).toDataURL('image/png');
   } finally { URL.revokeObjectURL(url); }
 }
 

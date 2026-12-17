@@ -107,7 +107,7 @@ const surinCover = {
     w: 2000, h: 1182, bg: { color: '#d9d4cc' },
     elements: [
       img('photo', 0, 0, 2000, 1182, {}, null, 'รูปเด่นของข่าว'),
-      { id: 'frame', type: 'image', x: 0, y: 0, w: 2000, h: 1182, src: 'assets/templates/surin-cover-overlay.webp', deco: true, lock: true, s: {}, img: null },
+      { id: 'frame', type: 'image', x: 0, y: 0, w: 2000, h: 1182, src: 'assets/templates/surin-cover-overlay.png', deco: true, lock: true, s: {}, img: null },
       txt('headline', 90, 832, 1820, 124, 'headline', { font: 'Kanit', size: 86, weight: 600, color: '#ffffff', align: 'center', shadow: true, autoFit: true, lh: 1.2 }),
       txt('subhead', 120, 962, 1760, 132, 'subhead', { font: 'Sarabun', size: 44, weight: 700, color: '#ffffff', align: 'center', lh: 1.35, autoFit: true })
     ]
@@ -119,7 +119,7 @@ const PU = '#5b2387';
 const surinPoster = {
   id: 'builtin-surin-poster', name: 'โปสเตอร์ข่าว · สุรินทร์ ลายไทยม่วง', kind: 'page', builtin: true,
   design: {
-    w: 1240, h: 1860, bg: { color: '#f6ead8', src: 'assets/templates/surin-poster-bg.webp' },
+    w: 1240, h: 1860, bg: { color: '#f6ead8', src: 'assets/templates/surin-poster-bg.jpg' },
     elements: [
       txt('headline', 110, 515, 1020, 140, 'headline', { font: 'Kanit', size: 54, weight: 700, color: PU, align: 'center', autoFit: true, lh: 1.25 }),
       txt('date', 370, 665, 500, 52, 'date', { font: 'Sarabun', size: 26, weight: 700, color: '#ffffff', align: 'center', bg: '#7b3fa0', radius: 26, valign: 'center', autoFit: true }),

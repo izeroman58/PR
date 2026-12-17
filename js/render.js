@@ -1,5 +1,5 @@
 // วาดหน้าออกแบบ (design) เป็น DOM — ใช้ทั้งตอนแก้ไข ส่งออก และภาพย่อ
-import { loadGoogleFont } from './fonts.js';
+import { loadGoogleFont } from './fonts.js?v=20261217';
 
 export function imgBox(el) {
   const im = el.img;
@@ -19,6 +19,8 @@ export function clampPan(el) {
 }
 
 function css(node, o) { Object.assign(node.style, o); }
+// ข่าวเก่าที่บันทึกไว้ก่อนเลิกใช้ WebP: เปลี่ยนเป็นไฟล์ PNG/JPEG
+const fixSrc = s => s && s.replace('surin-cover-overlay.webp', 'surin-cover-overlay.png').replace('surin-poster-bg.webp', 'surin-poster-bg.jpg');
 
 export function renderElement(el, ctx) {
   const n = document.createElement('div');
@@ -43,7 +45,7 @@ export function renderElement(el, ctx) {
     if (el.src) {
       // ภาพตกแต่งคงที่ของเทมเพลต (กรอบ แถบสี โลโก้) วางทับเต็มช่อง
       const im = document.createElement('img');
-      im.src = el.src; im.alt = ''; im.draggable = false;
+      im.src = fixSrc(el.src); im.alt = ''; im.draggable = false;
       css(im, { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', maxWidth: 'none' });
       n.appendChild(im);
     } else if (src) {
@@ -97,7 +99,7 @@ export function renderDesign(design, ctx) {
   page.className = 'page';
   const bg = design.bg || {};
   css(page, { width: design.w + 'px', height: design.h + 'px', background: bg.grad || bg.color || '#fff' });
-  if (bg.src) css(page, { backgroundImage: `url("${bg.src}")`, backgroundSize: '100% 100%' });
+  if (bg.src) css(page, { backgroundImage: `url("${fixSrc(bg.src)}")`, backgroundSize: '100% 100%' });
   else if (bg.imgId) {
     const src = ctx.getImg(bg.imgId);
     if (src) css(page, { backgroundImage: `url("${src}")`, backgroundSize: 'cover', backgroundPosition: 'center' });
