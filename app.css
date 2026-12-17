@@ -296,3 +296,46 @@ table.kbd kbd { display: inline-block; background: #f4f5f7; border: 1px solid va
 @media (max-width: 1599px) { #tRedo .tl, #tMulti .tl { display: none; } }
 .stage .vp { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .stage .el.editing, .stage .el.editing * { -webkit-user-select: text; user-select: text; }
+.vp.dropping::after { content: 'ปล่อยรูปที่นี่ — วางบนช่องรูป หรือที่ว่างเพื่อใส่ช่องที่ยังว่าง'; position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: var(--acc); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 14px; white-space: nowrap; pointer-events: none; z-index: 30; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
+/* ---- รายการข่าวแบ่งเดือน ---- */
+.filters { flex-wrap: wrap; }
+.filters .inp { min-width: 0; }
+.filters #newsSearch { flex: 1 1 220px; }
+.lbar { display: flex; align-items: center; justify-content: space-between; margin: -6px 0 10px; }
+.mgroup { margin-bottom: 18px; }
+.mhead { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 8px 2px; margin-bottom: 10px; font: inherit; cursor: pointer; text-align: left; position: sticky; top: 0; background: var(--bg, #f6f7f9); z-index: 2; }
+.mhead b { font-size: 17px; }
+.mhead .chev { transition: transform .15s; color: var(--acc); }
+.mgroup.closed .chev { transform: rotate(-90deg); }
+.mgroup.closed .nlist { display: none; }
+.ncard { position: relative; padding: 0; }
+.ncard .nmain { display: flex; gap: 12px; padding: 10px; flex: 1; min-width: 0; text-decoration: none; color: inherit; }
+.ncard .nmore { position: absolute; right: 6px; top: 6px; width: 32px; height: 32px; border-radius: 8px; border: 0; background: rgba(255,255,255,.9); font-size: 20px; line-height: 1; cursor: pointer; color: var(--ink2); }
+.ncard .nmore:hover { background: #fff1e8; color: var(--acc); }
+.ncard .pick { position: absolute; left: 8px; top: 8px; z-index: 2; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #c5c9cf; background: #fff; display: grid; place-items: center; color: #fff; font-weight: 700; }
+.ncard.picked { outline: 2px solid var(--acc); }
+.ncard.picked .pick { background: var(--acc); border-color: var(--acc); }
+.selbar { position: sticky; bottom: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #1b1d21; color: #fff; padding: 10px 14px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25); margin-top: 12px; z-index: 5; }
+.selbar span { flex: 1; }
+.ctxmenu .dng { color: #b3261e; }
+/* ---- สถิติ ---- */
+.filters.wrap .inp { width: auto; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.kpi { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; }
+.kpi span { display: block; color: var(--ink2); font-size: 14px; }
+.kpi b { font-size: 32px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.kpi.ok b { color: var(--ok); }
+.bars { display: flex; gap: 10px; align-items: flex-end; height: 190px; padding-top: 8px; }
+.bar { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; }
+.bar .col { flex: 1; width: 100%; max-width: 44px; position: relative; }
+.bar .col i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 6px 6px 0 0; }
+.bar .col .a { background: #fcd9c3; } .bar .col .p { background: var(--acc); }
+.bar .v { font-size: 13px; font-weight: 600; min-height: 18px; font-variant-numeric: tabular-nums; }
+.bar .m { font-size: 13px; color: var(--ink2); margin-top: 4px; }
+.lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 4px 0 10px; vertical-align: -1px; }
+.lg.all { background: #fcd9c3; } .lg.pub { background: var(--acc); }
+table.rules td.n, table.rules th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.row2.wrap { flex-wrap: wrap; }
+.pdfic.xl { background: #1d7a46; }
+@media (max-width: 700px) { .kpis { grid-template-columns: repeat(2, 1fr); } .kpi b { font-size: 26px; } .filters .inp, .filters.wrap .inp { flex: 1 1 45%; } .bars { gap: 4px; } }
+@media (max-width: 700px) { #stRound { flex: 1 1 100%; } .top .tabs { overflow-x: auto; } .top .tabs button { white-space: nowrap; } }

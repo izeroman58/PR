@@ -13,14 +13,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Sarabun:wght@400;700&display=swap">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261217">
 </head>
 <body>
 <header class="top">
   <a class="brand" href="#"><img src="icons/icon-192.png" alt=""><span>ทำข่าว RMUTI</span></a>
   <span class="badge" id="modeBadge" hidden></span>
   <nav id="homeTabs" class="tabs" hidden>
-    <button data-v="news">ข่าว</button><button data-v="tpl">เทมเพลตและกฎ</button><button data-v="set">ตั้งค่า</button>
+    <button data-v="news">ข่าว</button><button data-v="stats">สถิติ</button><button data-v="tpl">เทมเพลตและกฎ</button><button data-v="set">ตั้งค่า</button>
   </nav>
   <div class="user" id="userBox"></div>
 </header>
@@ -46,11 +46,18 @@
       <button class="btn primary" id="btnNew">+ สร้างข่าวใหม่</button>
     </div>
     <div class="filters">
-      <input class="inp" id="newsSearch" type="search" placeholder="ค้นหาชื่อข่าว">
-      <select class="inp" id="newsFilter"><option value="">ทุกสถานะ</option><option>ร่าง</option><option>รอตรวจ</option><option>อนุมัติ</option><option>เผยแพร่แล้ว</option></select>
+      <input class="inp" id="newsSearch" type="search" placeholder="ค้นหาชื่อข่าว หรือชื่อผู้เขียน">
+      <select class="inp" id="newsFilter" aria-label="สถานะ"><option value="">ทุกสถานะ</option><option>ร่าง</option><option>รอตรวจ</option><option>อนุมัติ</option><option>เผยแพร่แล้ว</option></select>
+      <select class="inp" id="newsWho" aria-label="ผู้เขียน"></select>
+      <select class="inp" id="newsRound" aria-label="รอบประเมิน"></select>
+      <select class="inp" id="newsSort" aria-label="เรียงตาม"><option value="event">เรียงตามวันจัดงาน</option><option value="updated">เรียงตามแก้ไขล่าสุด</option></select>
     </div>
-    <div class="nlist" id="newsList"></div>
+    <div class="lbar"><span class="muted" id="newsCount"></span><button class="btn sm" id="btnSel">เลือกหลายข่าว</button></div>
+    <div id="newsList"></div>
+    <div class="selbar" id="selBar" hidden><span id="selInfo"></span><button class="btn sm" id="selAll">เลือกทั้งหมดที่แสดง</button><button class="btn sm danger" id="selDel">ลบที่เลือก</button><button class="btn sm" id="selCancel">ยกเลิก</button></div>
   </section>
+
+  <section class="view home" id="vStats" hidden><div id="statsView"></div></section>
 
   <section class="view home" id="vTpl" hidden><div id="tplView"></div></section>
   <section class="view home" id="vSet" hidden><div id="setView"></div></section>
@@ -93,6 +100,6 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="js/vendor/modern-screenshot.js"></script>
 <script src="js/vendor/jspdf.umd.min.js"></script>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/app.js?v=20261217"></script>
 </body>
 </html>
